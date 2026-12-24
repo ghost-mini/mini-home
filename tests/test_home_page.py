@@ -133,6 +133,8 @@ class TestPage(unittest.TestCase):
         data["parts"][1]["ok"] = False           # Gateway broken: chat link hidden
         _, page, _ = run(data)
         self.assertNotIn("https://chat.example.com", page.links)
+        self.assertNotIn("https://chat.example.com/c/b1", page.links)   # not just the bare host
+        self.assertNotIn("https://chat.example.com/c/b4", page.links)
         self.assertIn("Compare three standing desks may be stuck", page.text)
 
     def test_digest_links_stay_when_chat_link_shown(self):
@@ -226,6 +228,24 @@ class TestPage(unittest.TestCase):
         code, page, err = run(data)
         self.assertEqual(code, 0, err)
         self.assertIn('id="status" data-state="ok"', page.html)
+
+    def test_status_says_it_could_not_check_when_parts_are_odd(self):
+        for parts in (None, [], "Gateway is fine", True):
+            data = example("calm")
+            data["parts"] = parts
+            _, page, _ = run(data)
+            self.assertIn("Couldn't check", page.text, repr(parts))
+
+    def test_mistyped_memory_is_marked_not_skipped(self):
+        data = self.calm(memory_free="4")
+        _, page, _ = run(data)
+        self.assertIn("Couldn't check memory", page.text)
+
+    def test_note_with_unreadable_title_keeps_its_link(self):
+        data = self.calm(waiting=[{"title": None, "from": None, "added": None,
+                                   "link": "obsidian://open?vault=Example"}])
+        _, page, _ = run(data)
+        self.assertIn("obsidian://open?vault=Example", page.links)
 
     def test_bad_json_says_so_and_exits_2(self):
         code, page, _ = run("not json")

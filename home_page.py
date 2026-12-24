@@ -198,6 +198,8 @@ def render_status(data, state):
         bits.append('<details><summary>All %d parts running</summary><ul>%s</ul></details>'
                     % (len(parts), dots))
     else:
+        if not parts:
+            bits.append('<p>Couldn\'t check the parts.</p>')
         broken, unknown, fine = [], [], 0
         for part in parts:
             if not isinstance(part, dict):
@@ -233,8 +235,11 @@ def render_status(data, state):
                            "".join('<li><span class="dot">&#9679;</span>&nbsp;%s</li>' % esc(p.get("name"))
                                    for p in parts if isinstance(p, dict) and p.get("ok") is True)))
     memory = data.get("memory_free")
-    if isinstance(memory, (int, float)) and not isinstance(memory, bool) and memory < 10:
-        bits.append('<p class="note">Only %s%% of memory is free.</p>' % esc(memory))
+    if isinstance(memory, (int, float)) and not isinstance(memory, bool):
+        if memory < 10:
+            bits.append('<p class="note">Only %s%% of memory is free.</p>' % esc(memory))
+    elif memory is not None:
+        bits.append('<p class="note">Couldn\'t check memory.</p>')
     return bits
 
 
@@ -263,6 +268,8 @@ def render_waiting(data, state):
                 shown = '<a href="%s">%s</a>' % (esc(note["link"]), shown)
         else:
             shown = '<span class="meta">(no title)</span>'
+            if safe_link(note.get("link")):
+                shown = '<a href="%s">%s</a>' % (esc(note["link"]), shown)
         meta = []
         writer = note.get("from")
         if isinstance(writer, str) and writer.strip():
@@ -315,7 +322,7 @@ def render_digest(data, state):
         bits.append('<p>%s</p>' % esc(posted))
 
     show_chat_link = chat_allowed(data) and safe_link(data.get("chat"))
-    chat = data.get("chat") if show_chat_link else None
+    chat = data.get("chat") if safe_link(data.get("chat")) else None
     for key, label in (("needs", "Needs"), ("done", "Done"), ("running", "Running when posted")):
         items = digest.get(key)
         if not isinstance(items, list) or not items:
