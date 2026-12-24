@@ -1,0 +1,145 @@
+{
+  "made": "2026-12-24T18:42:00-08:00",
+  "chat": "https://chat.example.com",
+  "parts": [
+    {
+      "name": "Local models",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Gateway",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat app",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Vault connection",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Web search",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Backups",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "memory_free": 12,
+  "waiting": [
+    {
+      "title": "Desk lamps compared",
+      "from": "Scout",
+      "added": "2026-12-24T08:15:00-08:00",
+      "link": "obsidian://open?vault=Example&file=Inbox%2FDesk%20lamps%20compared"
+    },
+    {
+      "title": "Café & bakery list",
+      "from": "Librarian",
+      "added": "2026-12-23T09:15:00-08:00",
+      "link": "obsidian://open?vault=Example&file=Inbox%2FCaf%C3%A9%20%26%20bakery%20list"
+    },
+    {
+      "title": "Garden shed plan",
+      "from": "Conductor",
+      "added": "2026-12-22T10:15:00-08:00",
+      "link": "obsidian://open?vault=Example&file=Inbox%2FGarden%20shed%20plan"
+    },
+    {
+      "title": "How to descale the kettle",
+      "from": "Scout",
+      "added": "2026-12-21T11:15:00-08:00",
+      "link": "obsidian://open?vault=Example&file=Inbox%2FHow%20to%20descale%20the%20kettle"
+    },
+    {
+      "title": "Trip ideas for spring",
+      "from": "Librarian",
+      "added": "2026-12-20T12:15:00-08:00",
+      "link": "obsidian://open?vault=Example&file=Inbox%2FTrip%20ideas%20for%20spring"
+    },
+    {
+      "title": "Meeting 2026-12-22",
+      "from": "Conductor",
+      "added": "2026-12-19T13:15:00-08:00",
+      "link": "obsidian://open?vault=Example&file=Inbox%2FMeeting%202026-12-22"
+    },
+    {
+      "title": "Quiet keyboards",
+      "from": "Scout",
+      "added": "2026-12-18T14:15:00-08:00",
+      "link": "obsidian://open?vault=Example&file=Inbox%2FQuiet%20keyboards"
+    },
+    {
+      "title": "A very long title that goes on and on because the page it was clipped from had a headline written for search engines rather than people",
+      "from": "Librarian",
+      "added": "2026-12-17T15:15:00-08:00",
+      "link": "obsidian://open?vault=Example&file=Inbox%2FA%20very%20long%20title%20that%20goes%20on%20and%20on%20because%20the%20page%20it%20was%20clipped%20from%20had%20a%20headline%20written%20for%20search%20engines%20rather%20than%20people"
+    },
+    {
+      "title": "Soup recipes",
+      "from": "Conductor",
+      "added": "2026-12-16T16:15:00-08:00",
+      "link": "obsidian://open?vault=Example&file=Inbox%2FSoup%20recipes"
+    },
+    {
+      "title": "Bike lights",
+      "from": "Scout",
+      "added": "2026-12-15T17:15:00-08:00",
+      "link": "obsidian://open?vault=Example&file=Inbox%2FBike%20lights"
+    },
+    {
+      "title": "Standing desk notes",
+      "from": "Librarian",
+      "added": "2026-12-14T18:15:00-08:00",
+      "link": "obsidian://open?vault=Example&file=Inbox%2FStanding%20desk%20notes"
+    },
+    {
+      "title": "Library opening hours",
+      "from": "Conductor",
+      "added": "2026-12-13T19:15:00-08:00",
+      "link": "obsidian://open?vault=Example&file=Inbox%2FLibrary%20opening%20hours"
+    }
+  ],
+  "digest": {
+    "posted": "2026-12-24T18:30:00-08:00",
+    "needs": [
+      {
+        "agent": null,
+        "text": "12 notes in your Inbox to review. New: Desk lamps compared",
+        "link": null
+      },
+      {
+        "agent": "Scout",
+        "text": "Compare three standing desks may be stuck",
+        "link": "https://chat.example.com/c/b1"
+      }
+    ],
+    "done": [
+      {
+        "agent": "Scout",
+        "text": "Find a quiet keyboard",
+        "link": "https://chat.example.com/c/b2"
+      },
+      {
+        "agent": "Librarian",
+        "text": "Check for broken links",
+        "link": "https://chat.example.com/c/b3"
+      }
+    ],
+    "running": [
+      {
+        "agent": "Conductor",
+        "text": "Summarize this week's notes",
+        "link": "https://chat.example.com/c/b4"
+      }
+    ]
+  }
+}

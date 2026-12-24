@@ -1,0 +1,39 @@
+{
+  "made": "2026-12-24T12:05:00-08:00",
+  "chat": "https://chat.example.com",
+  "parts": [
+    {
+      "name": "Local models",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Gateway",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat app",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Vault connection",
+      "ok": null,
+      "detail": ""
+    },
+    {
+      "name": "Web search",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Backups",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "memory_free": null,
+  "waiting": null,
+  "digest": null
+}

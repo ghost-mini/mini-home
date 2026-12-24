@@ -1,0 +1,63 @@
+{
+  "made": "2026-12-24T07:02:00-08:00",
+  "chat": "https://chat.example.com",
+  "parts": [
+    {
+      "name": "Local models",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Gateway",
+      "ok": false,
+      "detail": "The gateway isn't answering."
+    },
+    {
+      "name": "Chat app",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Vault connection",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Web search",
+      "ok": null,
+      "detail": ""
+    },
+    {
+      "name": "Backups",
+      "ok": false,
+      "detail": "The last nightly backup is from 2026-12-20."
+    }
+  ],
+  "memory_free": 4,
+  "waiting": [
+    {
+      "title": "<b>Sale</b> <script>alert(1)</script> \"half\" price & more",
+      "from": "Scout",
+      "added": "2026-12-23T21:40:00-08:00",
+      "link": "obsidian://open?vault=Example&file=Inbox%2F%3Cb%3ESale%3C%2Fb%3E%20%3Cscript%3Ealert%281%29%3C%2Fscript%3E%20%22half%22%20price%20%26%20more"
+    },
+    {
+      "title": "Odd link",
+      "from": "Scout",
+      "added": "2026-12-23T21:41:00-08:00",
+      "link": "javascript:alert(1)"
+    }
+  ],
+  "digest": {
+    "posted": "2026-12-22T22:00:00-08:00",
+    "needs": [
+      {
+        "agent": null,
+        "text": "The last nightly backup is from 2026-12-20.",
+        "link": null
+      }
+    ],
+    "done": [],
+    "running": []
+  }
+}
