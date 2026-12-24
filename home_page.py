@@ -1,0 +1,389 @@
+#!/usr/bin/env python3
+"""The Mini's home screen.
+
+Reads a JSON file of facts on stdin and prints one complete HTML page on
+stdout. It only shows things; it never changes, approves, sends or starts
+anything. Standard library only, no network, writes no files.
+
+    python3 home_page.py < data.json > page.html
+"""
+
+import json
+import sys
+from datetime import datetime, timedelta
+from html import escape
+from urllib.parse import urlsplit
+
+# Plain-words impact sentences, shown only for parts that are broken.
+# If a part is renamed here, it quietly loses its impact line.
+IMPACT = {
+    "Local models": "The chat app and all agents can't answer.",
+    "Gateway": "The chat app and all agents can't answer.",
+    "Chat app": "You can't reach the agents, and digests can't be posted.",
+    "Vault connection": "Agents can't read or save notes. Your notes still work in Obsidian.",
+    "Web search": "Scout can't search the web.",
+    "Backups": "Everything still works, but recent changes may not be backed up.",
+}
+
+# The chat link needs these parts present and fine (ok exactly true).
+CHAT_PARTS = ("Chat app", "Gateway", "Local models")
+
+CSS = """
+:root { --fg:#1b1b18; --bg:#fbfaf6; --muted:#6f6d64; --line:#e4e1d8;
+        --good:#2e7d32; --bad:#b3261e; --warn:#8a6d1a; }
+@media (prefers-color-scheme: dark) {
+  :root { --fg:#e9e7e0; --bg:#161513; --muted:#9b988e; --line:#34322c;
+          --good:#7fc47f; --bad:#e08484; --warn:#cbb26a; } }
+* { box-sizing: border-box; }
+html { overflow-x: hidden; }
+body { margin:0 auto; max-width: 32rem; padding: 1rem 1.25rem 3rem;
+       font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+       font-size: 1.0625rem; line-height: 1.55; color: var(--fg); background: var(--bg);
+       overflow-wrap: anywhere; }
+header { display:flex; justify-content:space-between; align-items:baseline;
+         gap:1rem; color:var(--muted); font-size:.9rem; border-bottom:1px solid var(--line);
+         padding-bottom:.5rem; margin-bottom:1rem; }
+header a { color:var(--muted); }
+a, summary { display:flex; align-items:center; min-height:44px;
+             color:var(--fg); text-decoration-color:var(--muted); }
+h1 { font-size:1.2rem; margin:0; }
+h2 { font-size:.85rem; text-transform:uppercase; letter-spacing:.06em;
+     color:var(--muted); margin:1.6rem 0 .4rem; }
+h3 { font-size:.95rem; margin:1rem 0 .2rem; }
+section p { margin:.4rem 0; }
+ul { list-style:none; margin:.4rem 0; padding:0; }
+li { padding:.45rem 0; border-bottom:1px solid var(--line); }
+li:last-child { border-bottom:none; }
+.note { color:var(--warn); font-size:.9rem; }
+.meta { color:var(--muted); font-size:.85rem; }
+.stale { color:var(--muted); }
+.dot { color:var(--good); }
+.mark-bad { color:var(--bad); font-weight:600; }
+.mark-unknown { color:var(--warn); font-weight:600; }
+li.broken { color:var(--bad); }
+details { margin:.4rem 0; }
+summary { cursor:pointer; color:var(--muted); font-size:.95rem; }
+details[open] summary { margin-bottom:.3rem; }
+footer { margin-top:2rem; border-top:1px solid var(--line); padding-top:.5rem; }
+"""
+
+
+def esc(text):
+    return escape(str(text), quote=True)
+
+
+def parse_time(value):
+    """ISO 8601 with the Mini's own zone, parsed as wall time. None if unreadable."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return moment.replace(tzinfo=None)  # compare wall times; zones are not converted
+
+
+def fmt_when(moment):
+    """'Thu 9:10 AM', the day and time as the facts give them."""
+    hour = moment.hour % 12 or 12
+    return "%s %d:%02d %s" % (moment.strftime("%a"), hour, moment.minute,
+                              "AM" if moment.hour < 12 else "PM")
+
+
+def fmt_date(moment):
+    return "%s %d" % (moment.strftime("%b"), moment.day)
+
+
+def age_word(delta):
+    seconds = delta.total_seconds()
+    if seconds < 0:
+        seconds = 0
+    if seconds < 60:
+        return "just now"
+    minutes = int(seconds // 60)
+    if minutes < 60:
+        return "%d minute%s ago" % (minutes, "" if minutes == 1 else "s")
+    hours = int(seconds // 3600)
+    if hours < 24:
+        return "%d hour%s ago" % (hours, "" if hours == 1 else "s")
+    days = int(seconds // 86400)
+    return "%d day%s ago" % (days, "" if days == 1 else "s")
+
+
+def safe_link(value):
+    """Only links that are in the data and start with https:// or obsidian:// are links."""
+    return isinstance(value, str) and (value.startswith("https://") or value.startswith("obsidian://"))
+
+
+def same_place(link, chat):
+    """True when scheme, host and port of two addresses all match."""
+    try:
+        one, two = urlsplit(link), urlsplit(chat)
+        def port(part):
+            try:
+                number = part.port
+            except ValueError:
+                number = None
+            if number is None:
+                number = 443 if part.scheme.lower() == "https" else (80 if part.scheme.lower() == "http" else None)
+            return number
+        return (one.scheme.lower() == two.scheme.lower()
+                and one.hostname == two.hostname
+                and port(one) == port(two))
+    except (ValueError, TypeError):
+        return False
+
+
+def chat_allowed(data):
+    """The chat link needs Chat app, Gateway and Local models all present and fine."""
+    parts = data.get("parts")
+    if not isinstance(parts, list):
+        return False
+    for name in CHAT_PARTS:
+        found = False
+        for part in parts:
+            if isinstance(part, dict) and part.get("name") == name and part.get("ok") is True:
+                found = True
+                break
+        if not found:
+            return False
+    return True
+
+
+def section_state(data):
+    """(status, waiting, digest) states."""
+    parts = data.get("parts")
+    if isinstance(parts, list) and parts:
+        oks = [p.get("ok") if isinstance(p, dict) else None for p in parts]
+        if any(ok is False for ok in oks):
+            status = "problem"
+        elif any(ok is not True for ok in oks):
+            status = "unknown"
+        else:
+            status = "ok"
+    else:
+        status = "unknown"
+
+    waiting = data.get("waiting")
+    if not isinstance(waiting, list):
+        wstate = "unknown"
+    elif waiting:
+        wstate = "some"
+    else:
+        wstate = "none"
+
+    digest = data.get("digest")
+    if not isinstance(digest, dict):
+        dstate = "unknown"
+    else:
+        lists = [digest.get(key) for key in ("needs", "done", "running")]
+        if any(not isinstance(item, list) for item in lists):
+            dstate = "unknown"
+        elif any(lists) or (isinstance(digest.get("posted"), str) and digest.get("posted").strip()):
+            dstate = "shown"
+        else:
+            dstate = "none"
+    return status, wstate, dstate
+
+
+def render_status(data, state):
+    parts = data.get("parts") if isinstance(data.get("parts"), list) else []
+    bits = []
+    if state == "ok":
+        dots = "".join('<li><span class="dot">&#9679;</span>&nbsp;%s</li>' % esc(part.get("name"))
+                       for part in parts if isinstance(part, dict))
+        bits.append('<details><summary>All %d parts running</summary><ul>%s</ul></details>'
+                    % (len(parts), dots))
+    else:
+        broken, unknown, fine = [], [], 0
+        for part in parts:
+            if not isinstance(part, dict):
+                unknown.append('<li class="unknown"><span class="mark-unknown">?</span> '
+                               '(unreadable part) &mdash; couldn\'t check</li>')
+                continue
+            name = part.get("name")
+            name = esc(name) if isinstance(name, str) and name.strip() else esc("(unnamed part)")
+            if part.get("ok") is False:
+                detail = part.get("detail")
+                suffix = " &mdash; %s" % esc(detail) if isinstance(detail, str) and detail.strip() else ""
+                broken.append('<li class="broken"><span class="mark-bad">&#10005;</span> %s%s</li>'
+                              % (name, suffix))
+            elif part.get("ok") is True:
+                fine += 1
+            else:
+                unknown.append('<li class="unknown"><span class="mark-unknown">?</span> %s '
+                               '&mdash; couldn\'t check</li>' % name)
+        if broken or unknown:
+            bits.append("<ul>%s</ul>" % "".join(broken + unknown))
+        # Impact sentences, only for broken parts, each once however many share it.
+        sentences = []
+        for part in parts:
+            if isinstance(part, dict) and part.get("ok") is False:
+                sentence = IMPACT.get(part.get("name"))
+                if sentence and sentence not in sentences:
+                    sentences.append(sentence)
+        if sentences:
+            bits.append('<p class="note">%s</p>' % "</p><p class=\"note\">".join(esc(s) for s in sentences))
+        if fine:
+            bits.append('<details><summary>%d other part%s running</summary><ul>%s</ul></details>'
+                        % (fine, "" if fine == 1 else "s",
+                           "".join('<li><span class="dot">&#9679;</span>&nbsp;%s</li>' % esc(p.get("name"))
+                                   for p in parts if isinstance(p, dict) and p.get("ok") is True)))
+    memory = data.get("memory_free")
+    if isinstance(memory, (int, float)) and not isinstance(memory, bool) and memory < 10:
+        bits.append('<p class="note">Only %s%% of memory is free.</p>' % esc(memory))
+    return bits
+
+
+def render_waiting(data, state):
+    waiting = data.get("waiting")
+    if state == "unknown" or not isinstance(waiting, list):
+        return ["<p>Couldn't check what's waiting.</p>"]
+    if not waiting:
+        return ["<p>Nothing is waiting for your review.</p>"]
+
+    made = parse_time(data.get("made"))
+
+    def age_of(note):
+        added = parse_time(note.get("added")) if isinstance(note, dict) else None
+        if not (made and added):
+            return None
+        return age_word(made - added)
+
+    def note_line(note):
+        if not isinstance(note, dict):
+            return '<li><span class="meta">(couldn\'t read)</span></li>'
+        title = note.get("title")
+        if isinstance(title, str) and title.strip():
+            shown = esc(title)
+            if safe_link(note.get("link")):
+                shown = '<a href="%s">%s</a>' % (esc(note["link"]), shown)
+        else:
+            shown = '<span class="meta">(no title)</span>'
+        meta = []
+        writer = note.get("from")
+        if isinstance(writer, str) and writer.strip():
+            meta.append(esc(writer))
+        age = age_of(note)
+        if age:
+            meta.append(esc(age))
+        line = "<li>%s" % shown
+        if meta:
+            line += '<div class="meta">%s</div>' % " &middot; ".join(meta)
+        return line + "</li>"
+
+    # Oldest waiting first; notes without a readable time sort last.
+    def order(note):
+        added = parse_time(note.get("added")) if isinstance(note, dict) else None
+        return (0, added) if added else (1, datetime.max)
+
+    ordered = sorted(waiting, key=order)
+    bits = ['<p>%d note%s waiting for your review.</p>'
+            % (len(waiting), "" if len(waiting) == 1 else "s")]
+    first, rest = ordered[:5], ordered[5:]
+    bits.append("<ul>%s</ul>" % "".join(note_line(n) for n in first))
+    if rest:
+        bits.append('<details><summary>and %d more</summary><ul>%s</ul></details>'
+                    % (len(rest), "".join(note_line(n) for n in rest)))
+    return bits
+
+
+def render_digest(data, state):
+    digest = data.get("digest")
+    if state == "unknown" or not isinstance(digest, dict):
+        return ["<p>Couldn't check the digest.</p>"]
+    if state == "none":
+        return ["<p>There hasn't been a digest yet.</p>"]
+
+    made = parse_time(data.get("made"))
+    posted = digest.get("posted")
+    posted_at = parse_time(posted)
+    bits = []
+    if posted_at:
+        line, quiet = fmt_when(posted_at), False
+        if made:
+            age = made - posted_at
+            if age > timedelta(days=1):
+                quiet = True  # digests are skipped when nothing is new, so no warning
+            if age > timedelta(days=6):
+                line += ", " + fmt_date(posted_at)
+        bits.append('<p%s>%s</p>' % (' class="stale"' if quiet else "", esc(line)))
+    elif isinstance(posted, str) and posted.strip():
+        bits.append('<p>%s</p>' % esc(posted))
+
+    show_chat_link = chat_allowed(data) and safe_link(data.get("chat"))
+    chat = data.get("chat") if show_chat_link else None
+    for key, label in (("needs", "Needs"), ("done", "Done"), ("running", "Running when posted")):
+        items = digest.get(key)
+        if not isinstance(items, list) or not items:
+            continue
+        bits.append("<h3>%s</h3><ul>" % label)
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            text = item.get("text")
+            if not (isinstance(text, str) and text.strip()):
+                text = "(no text)"
+            prefix = ""
+            agent = item.get("agent")
+            if isinstance(agent, str) and agent.strip():
+                prefix = '<span class="meta">%s</span> ' % esc(agent)
+            shown = prefix + esc(text)
+            link = item.get("link")
+            if safe_link(link) and not (chat and same_place(link, chat) and not show_chat_link):
+                shown = "%s<a href=\"%s\">%s</a>" % (prefix, esc(link), esc(text))
+            bits.append("<li>%s</li>" % shown)
+        bits.append("</ul>")
+    return bits
+
+
+def page_html(data, states):
+    status, wstate, dstate = states
+    made = parse_time(data.get("made"))
+    header = "<span>%s</span>" % esc(fmt_when(made)) if made else "<span></span>"
+    header += ' <a href="/">Reload</a>'
+    body = [
+        "<header>%s</header>" % header,
+        '<section id="status" data-state="%s"><h2>Status</h2>%s</section>'
+        % (status, "".join(render_status(data, status))),
+        '<section id="waiting" data-state="%s"><h2>Waiting for you</h2>%s</section>'
+        % (wstate, "".join(render_waiting(data, wstate))),
+        '<section id="digest" data-state="%s"><h2>Latest digest</h2>%s</section>'
+        % (dstate, "".join(render_digest(data, dstate))),
+    ]
+    chat = data.get("chat")
+    if chat_allowed(data) and safe_link(chat):
+        body.append('<footer><a href="%s">Open the chat app</a></footer>' % esc(chat))
+    return ("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+            "<title>Mini home</title>\n<style>%s</style>\n</head>\n<body>\n%s\n</body>\n</html>\n"
+            % (CSS, "\n".join(body)))
+
+
+def error_page():
+    return ("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+            "<title>Mini home</title>\n<style>%s</style>\n</head>\n<body>\n"
+            "<h1>The home screen couldn't read its data.</h1>\n"
+            "<p><a href=\"/\">Reload</a></p>\n</body>\n</html>\n" % CSS)
+
+
+def main():
+    try:
+        raw = sys.stdin.buffer.read().decode("utf-8-sig")
+        data = json.loads(raw)
+    except (ValueError, UnicodeError):
+        data = None
+    if not isinstance(data, dict):
+        sys.stdout.buffer.write(error_page().encode("utf-8"))
+        return 2
+    states = section_state(data)
+    sys.stdout.buffer.write(page_html(data, states).encode("utf-8"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
