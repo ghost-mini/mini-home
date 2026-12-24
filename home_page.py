@@ -99,7 +99,14 @@ def parse_time(value):
         moment = datetime.fromisoformat(text)
     except ValueError:
         return None
-    return moment.replace(tzinfo=None)  # compare wall times; zones are not converted
+    return moment  # keeps its zone when the facts give one
+
+
+def span(from_time, to_time):
+    """to - from, falling back to wall times when one side has no zone."""
+    if (from_time.tzinfo is None) != (to_time.tzinfo is None):
+        from_time, to_time = from_time.replace(tzinfo=None), to_time.replace(tzinfo=None)
+    return to_time - from_time
 
 
 def fmt_when(moment):
@@ -250,7 +257,8 @@ def render_status(data, state):
                                    % esc(part_name(p) or "(unnamed part)")
                                    for p in parts if isinstance(p, dict) and p.get("ok") is True)))
     memory = data.get("memory_free")
-    if isinstance(memory, (int, float)) and not isinstance(memory, bool):
+    if (isinstance(memory, (int, float)) and not isinstance(memory, bool)
+            and -float("inf") < memory < float("inf")):   # NaN and infinities are not a number
         if memory < 10:
             bits.append('<p class="note">Only %s%% of memory is free.</p>' % esc(memory))
     elif memory is not None:
@@ -271,7 +279,7 @@ def render_waiting(data, state):
         added = parse_time(note.get("added")) if isinstance(note, dict) else None
         if not (made and added):
             return None
-        return age_word(made - added)
+        return age_word(span(added, made))
 
     def note_line(note):
         if not isinstance(note, dict):
@@ -300,7 +308,11 @@ def render_waiting(data, state):
     # Oldest waiting first; notes without a readable time sort last.
     def order(note):
         added = parse_time(note.get("added")) if isinstance(note, dict) else None
-        return (0, added) if added else (1, datetime.max)
+        if not added:
+            return (1, 0.0)
+        if made:
+            return (0, span(made, added).total_seconds())   # added - made, oldest first
+        return (0, added.replace(tzinfo=None).timestamp())
 
     ordered = sorted(waiting, key=order)
     bits = ['<p>%d note%s waiting for your review.</p>'
@@ -327,14 +339,14 @@ def render_digest(data, state):
     if posted_at:
         line, quiet = fmt_when(posted_at), False
         if made:
-            age = made - posted_at
+            age = span(posted_at, made)
             if age > timedelta(days=1):
                 quiet = True  # digests are skipped when nothing is new, so no warning
             if age > timedelta(days=6):
                 line += ", " + fmt_date(posted_at)
         bits.append('<p%s>%s</p>' % (' class="stale"' if quiet else "", esc(line)))
     elif isinstance(posted, str) and posted.strip():
-        bits.append('<p>%s</p>' % esc(posted))
+        bits.append('<p>Couldn\'t check when the digest was posted.</p>')
 
     show_chat_link = chat_allowed(data) and safe_link(data.get("chat"))
     chat = data.get("chat") if safe_link(data.get("chat")) else None
@@ -397,7 +409,7 @@ def main():
     try:
         raw = sys.stdin.buffer.read().decode("utf-8-sig")
         data = json.loads(raw)
-    except (ValueError, UnicodeError):
+    except (ValueError, UnicodeError, RecursionError):
         data = None
     if not isinstance(data, dict):
         sys.stdout.buffer.write(error_page().encode("utf-8"))

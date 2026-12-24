@@ -325,6 +325,10 @@ class TestPage(unittest.TestCase):
             self.assertEqual(code, 0, err)
             if field[-1] == "added":
                 continue                          # times are used, never shown
+            if field == ("digest", "posted"):
+                # an unreadable posted time is marked, not shown as text
+                self.assertIn("Couldn't check when the digest was posted.", page.text)
+                continue
             shown_in = page.html if field[-1] in ("link", "chat") else page.text
             self.assertIn("a\ufffdb", shown_in, repr(field))
 
@@ -338,6 +342,33 @@ class TestPage(unittest.TestCase):
             code, page, err = run(data)
             self.assertEqual(code, 0, err)
             self.assertIn("Couldn't check the time", page.text, repr(made))
+
+    def test_deeply_nested_json_gets_the_error_page(self):
+        code, page, err = run("[" * 20000 + "1" + "]" * 20000)
+        self.assertEqual(code, 2, err)
+        self.assertIn("couldn't read its data", page.text)
+
+    def test_mixed_time_zones_give_the_true_age(self):
+        data = self.calm()
+        data["waiting"] = [{"title": "A night note", "from": "Scout",
+                            "added": "2026-12-23T23:00:00Z", "link": None}]
+        # made is 2026-12-24T09:10:00-08:00 = 17:10Z, so the true age is 18 hours,
+        # not the 10 hours wall times would give.
+        _, page, _ = run(data)
+        self.assertIn("18 hours ago", page.text)
+        self.assertNotIn("10 hours ago", page.text)
+
+    def test_unreadable_posted_time_is_marked_not_shown(self):
+        data = self.calm()
+        data["digest"]["posted"] = "not a time"
+        _, page, _ = run(data)
+        self.assertIn("Couldn't check when the digest was posted.", page.text)
+        self.assertNotIn("not a time", page.text)
+
+    def test_nan_or_infinite_memory_is_said_to_be_unchecked(self):
+        for value in (float("nan"), float("inf"), float("-inf")):
+            _, page, _ = run(self.calm(memory_free=value))
+            self.assertIn("Couldn't check memory.", page.text, repr(value))
 
 
 if __name__ == "__main__":
