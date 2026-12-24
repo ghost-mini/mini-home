@@ -9,6 +9,7 @@ anything. Standard library only, no network, writes no files.
 """
 
 import json
+import re
 import sys
 from datetime import datetime, timedelta
 from html import escape
@@ -22,8 +23,11 @@ IMPACT = {
     "Chat app": "You can't reach the agents, and digests can't be posted.",
     "Vault connection": "Agents can't read or save notes. Your notes still work in Obsidian.",
     "Web search": "Scout can't search the web.",
-    "Backups": "Everything still works, but recent changes may not be backed up.",
+    "Backups": "Recent changes may not be backed up.",
 }
+
+# Lone surrogates can hide in any text field and crash the page; replace them.
+LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 
 # The chat link needs these parts present and fine (ok exactly true).
 CHAT_PARTS = ("Chat app", "Gateway", "Local models")
@@ -60,16 +64,28 @@ li:last-child { border-bottom:none; }
 .dot { color:var(--good); }
 .mark-bad { color:var(--bad); font-weight:600; }
 .mark-unknown { color:var(--warn); font-weight:600; }
-li.broken { color:var(--bad); }
+.bad { color:var(--bad); font-weight:700; }
+.detail { display:block; }
 details { margin:.4rem 0; }
-summary { cursor:pointer; color:var(--muted); font-size:.95rem; }
-details[open] summary { margin-bottom:.3rem; }
+summary { cursor:pointer; color:var(--muted); font-size:.95rem; list-style:none; }
+summary::-webkit-details-marker { display:none; }
+summary::before { content:"\\203A"; display:inline-block; margin-right:.45rem;
+                  transform:rotate(0deg); transition:transform .15s ease; }
+details[open] summary::before { transform:rotate(90deg); }
+summary.calm { color:var(--fg); }
+.tick { color:var(--good); font-weight:700; margin-right:.35rem; }
 footer { margin-top:2rem; border-top:1px solid var(--line); padding-top:.5rem; }
 """
 
 
 def esc(text):
-    return escape(str(text), quote=True)
+    return escape(LONE_SURROGATE.sub("\ufffd", str(text)), quote=True)
+
+
+def part_name(part):
+    """The name as text, or None when missing or not text."""
+    name = part.get("name")
+    return name if isinstance(name, str) and name.strip() else None
 
 
 def parse_time(value):
@@ -193,46 +209,45 @@ def render_status(data, state):
     parts = data.get("parts") if isinstance(data.get("parts"), list) else []
     bits = []
     if state == "ok":
-        dots = "".join('<li><span class="dot">&#9679;</span>&nbsp;%s</li>' % esc(part.get("name"))
+        dots = "".join('<li><span class="dot">&#9679;</span>&nbsp;%s</li>' % esc(part_name(part) or "(unnamed part)")
                        for part in parts if isinstance(part, dict))
-        bits.append('<details><summary>All %d parts running</summary><ul>%s</ul></details>'
+        bits.append('<details><summary class="calm"><span class="tick">&#10003;</span>'
+                    'All %d parts running</summary><ul>%s</ul></details>'
                     % (len(parts), dots))
     else:
         if not parts:
             bits.append('<p>Couldn\'t check the parts.</p>')
         broken, unknown, fine = [], [], 0
+        shown_impacts = set()
         for part in parts:
             if not isinstance(part, dict):
                 unknown.append('<li class="unknown"><span class="mark-unknown">?</span> '
                                '(unreadable part) &mdash; couldn\'t check</li>')
                 continue
-            name = part.get("name")
-            name = esc(name) if isinstance(name, str) and name.strip() else esc("(unnamed part)")
+            name = part_name(part)
+            shown = esc(name) if name else esc("(unnamed part)")
             if part.get("ok") is False:
+                line = '<li><span class="mark-bad">&#10005;</span> <strong class="bad">%s</strong>' % shown
                 detail = part.get("detail")
-                suffix = " &mdash; %s" % esc(detail) if isinstance(detail, str) and detail.strip() else ""
-                broken.append('<li class="broken"><span class="mark-bad">&#10005;</span> %s%s</li>'
-                              % (name, suffix))
+                if isinstance(detail, str) and detail.strip():
+                    line += '<span class="detail">%s</span>' % esc(detail)
+                # The impact sentence sits under its part; shared ones show once.
+                if name and name in IMPACT and IMPACT[name] not in shown_impacts:
+                    shown_impacts.add(IMPACT[name])
+                    line += '<span class="detail note">%s</span>' % esc(IMPACT[name])
+                broken.append(line + "</li>")
             elif part.get("ok") is True:
                 fine += 1
             else:
                 unknown.append('<li class="unknown"><span class="mark-unknown">?</span> %s '
-                               '&mdash; couldn\'t check</li>' % name)
+                               '&mdash; couldn\'t check</li>' % shown)
         if broken or unknown:
             bits.append("<ul>%s</ul>" % "".join(broken + unknown))
-        # Impact sentences, only for broken parts, each once however many share it.
-        sentences = []
-        for part in parts:
-            if isinstance(part, dict) and part.get("ok") is False:
-                sentence = IMPACT.get(part.get("name"))
-                if sentence and sentence not in sentences:
-                    sentences.append(sentence)
-        if sentences:
-            bits.append('<p class="note">%s</p>' % "</p><p class=\"note\">".join(esc(s) for s in sentences))
         if fine:
             bits.append('<details><summary>%d other part%s running</summary><ul>%s</ul></details>'
                         % (fine, "" if fine == 1 else "s",
-                           "".join('<li><span class="dot">&#9679;</span>&nbsp;%s</li>' % esc(p.get("name"))
+                           "".join('<li><span class="dot">&#9679;</span>&nbsp;%s</li>'
+                                   % esc(part_name(p) or "(unnamed part)")
                                    for p in parts if isinstance(p, dict) and p.get("ok") is True)))
     memory = data.get("memory_free")
     if isinstance(memory, (int, float)) and not isinstance(memory, bool):
@@ -323,7 +338,7 @@ def render_digest(data, state):
 
     show_chat_link = chat_allowed(data) and safe_link(data.get("chat"))
     chat = data.get("chat") if safe_link(data.get("chat")) else None
-    for key, label in (("needs", "Needs"), ("done", "Done"), ("running", "Running when posted")):
+    for key, label in (("needs", "Needs you"), ("done", "Done"), ("running", "Running when posted")):
         items = digest.get(key)
         if not isinstance(items, list) or not items:
             continue
@@ -334,15 +349,15 @@ def render_digest(data, state):
             text = item.get("text")
             if not (isinstance(text, str) and text.strip()):
                 text = "(no text)"
-            prefix = ""
-            agent = item.get("agent")
-            if isinstance(agent, str) and agent.strip():
-                prefix = '<span class="meta">%s</span> ' % esc(agent)
-            shown = prefix + esc(text)
+            shown = esc(text)
             link = item.get("link")
             if safe_link(link) and not (chat and same_place(link, chat) and not show_chat_link):
-                shown = "%s<a href=\"%s\">%s</a>" % (prefix, esc(link), esc(text))
-            bits.append("<li>%s</li>" % shown)
+                shown = '<a href="%s">%s</a>' % (esc(link), esc(text))
+            line = "<li>%s" % shown
+            agent = item.get("agent")
+            if isinstance(agent, str) and agent.strip():
+                line += '<div class="meta">%s</div>' % esc(agent)
+            bits.append(line + "</li>")
         bits.append("</ul>")
     return bits
 
@@ -350,7 +365,7 @@ def render_digest(data, state):
 def page_html(data, states):
     status, wstate, dstate = states
     made = parse_time(data.get("made"))
-    header = "<span>%s</span>" % esc(fmt_when(made)) if made else "<span></span>"
+    header = "<span>%s</span>" % esc(fmt_when(made)) if made else "<span>Couldn't check the time</span>"
     header += ' <a href="/">Reload</a>'
     body = [
         "<header>%s</header>" % header,

@@ -16,7 +16,7 @@ Standard library only. No network, no files written. If the input isn't readable
 
 The page always shows three sections in the same order — **Status**, then **Waiting for you**, then **Latest digest** — in one narrow, centered column that follows the phone's light or dark setting. It shows the collection time with the day at the top, next to a Reload link.
 
-- **Status** turns red and names every part that isn't fine, with a plain-words sentence about what won't work because of it (shown once, even if two parts share a sentence). Parts that couldn't be checked say "couldn't check" and look different from broken ones. When all is well it's one calm line, "All 6 parts running", and tapping it opens the full list. A small note about memory appears only when free memory is below 10%.
+- **Status** turns red and names every part that isn't fine, with a plain-words sentence about what won't work because of it (each sentence sits under its own broken part, and shows only once even if two parts share it). Parts that couldn't be checked say "couldn't check" and look different from broken ones. When all is well it's one calm line, "All 6 parts running", and tapping it opens the full list. A small note about memory appears only when free memory is below 10%.
 - **Waiting** lists the five oldest notes first (oldest is most overdue), each with its writer and age counted from the collection time, never the clock. More waiting notes open under "and N more". The true total is always shown.
 - **Digest** shows the latest digest's day and time, and only its non-empty lists. A digest over 24 hours old is shown quieter, with no warning, because digests are skipped when nothing is new.
 
@@ -35,7 +35,7 @@ The plain-words sentences about what a broken part means live in `IMPACT` in `ho
 | Chat app | You can't reach the agents, and digests can't be posted. |
 | Vault connection | Agents can't read or save notes. Your notes still work in Obsidian. |
 | Web search | Scout can't search the web. |
-| Backups | Everything still works, but recent changes may not be backed up. |
+| Backups | Recent changes may not be backed up. |
 
 If a part is renamed, it quietly loses its impact line — it still gets named with its detail, just without the sentence.
 

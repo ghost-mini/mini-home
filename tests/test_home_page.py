@@ -256,6 +256,89 @@ class TestPage(unittest.TestCase):
         _, page, _ = run(example("calm"))
         self.assertIn("prefers-color-scheme: dark", page.html)
 
+    def test_impact_sentence_sits_under_its_own_part(self):
+        data = self.calm()
+        data["parts"][5]["ok"] = False           # Backups broken, its own sentence
+        _, page, _ = run(data)
+        text = page.text
+        self.assertIn("Recent changes may not be backed up.", text)
+        self.assertGreater(text.index("Recent changes may not be backed up."),
+                           text.index("Backups"))
+
+    def test_shared_impact_sentence_only_under_first_part(self):
+        data = self.calm()
+        data["parts"][0]["ok"] = False           # Local models, first
+        data["parts"][1]["ok"] = False           # Gateway, shares the sentence
+        _, page, _ = run(data)
+        text = page.text
+        sentence = text.count("The chat app and all agents can't answer.")
+        self.assertEqual(sentence, 1)
+        # It sits between the two parts: under the first, not the second.
+        first = text.rindex("Local models")
+        self.assertLess(text.index("The chat app and all agents can't answer."),
+                        text.rindex("Gateway"))
+        self.assertGreater(text.index("The chat app and all agents can't answer."), first)
+
+    def test_part_name_must_be_text_to_be_a_name(self):
+        for ok in (False, True, None):           # broken, fine and unknown
+            for name in ([], {}, 5, True):
+                data = example("calm")
+                data["parts"][0]["ok"] = ok
+                data["parts"][0]["name"] = name
+                code, page, err = run(data)
+                self.assertEqual(code, 0, err)
+                self.assertIn("(unnamed part)", page.text, repr((ok, name)))
+                self.assertNotIn("None", page.text)
+
+    def test_missing_name_never_shows_none(self):
+        data = example("calm")
+        del data["parts"][0]["name"]             # fine part with no name at all
+        _, page, _ = run(data)
+        self.assertNotIn("None", page.text)
+        self.assertIn("(unnamed part)", page.text)
+
+    def test_lone_surrogate_replaced_in_every_text_field(self):
+        bad = "a\ud800b"
+        fields = [
+            ("parts", 0, "name"), ("parts", 0, "detail"),
+            ("waiting", 0, "title"), ("waiting", 0, "from"),
+            ("waiting", 0, "added"), ("waiting", 0, "link"),
+            ("chat",),
+            ("digest", "posted"),
+            ("digest", "needs", 0, "agent"), ("digest", "needs", 0, "text"),
+            ("digest", "needs", 0, "link"),
+            ("digest", "done", 0, "agent"), ("digest", "done", 0, "text"),
+            ("digest", "done", 0, "link"),
+            ("digest", "running", 0, "agent"), ("digest", "running", 0, "text"),
+            ("digest", "running", 0, "link"),
+        ]
+        for field in fields:
+            data = example("busy")
+            if field[0] == "parts":
+                data["parts"][0]["ok"] = False   # broken, so its name and detail show
+            target = data
+            for key in field[:-1]:
+                target = target[key]
+            # links keep a safe prefix so the field is still shown
+            target[field[-1]] = ("https://x.example/" if field[-1] in ("link", "chat") else "") + bad
+            code, page, err = run(data)
+            self.assertEqual(code, 0, err)
+            if field[-1] == "added":
+                continue                          # times are used, never shown
+            shown_in = page.html if field[-1] in ("link", "chat") else page.text
+            self.assertIn("a\ufffdb", shown_in, repr(field))
+
+    def test_missing_or_unreadable_time_says_so(self):
+        for made in (None, "garbage", "", 42):
+            data = example("calm")
+            if made == 42:
+                del data["made"]                 # missing entirely
+            else:
+                data["made"] = made
+            code, page, err = run(data)
+            self.assertEqual(code, 0, err)
+            self.assertIn("Couldn't check the time", page.text, repr(made))
+
 
 if __name__ == "__main__":
     unittest.main()
