@@ -49,7 +49,8 @@ header { display:flex; justify-content:space-between; align-items:baseline;
          padding-bottom:.5rem; margin-bottom:1rem; }
 header a { color:var(--muted); }
 a, summary { color:var(--fg); text-decoration-color:var(--muted); }
-a { display:inline; padding-block:.6rem; }   /* in text flow, so the mark follows it; ~44px tall */
+a { display:inline-flex; align-items:center; min-height:44px; padding-block:.35rem; }
+                                /* inline, so the mark follows it; 44px tall for a thumb */
 summary { display:flex; align-items:center; min-height:44px; }
 h1 { font-size:1.2rem; margin:0; }
 h2 { font-size:.85rem; text-transform:uppercase; letter-spacing:.06em;
@@ -59,6 +60,10 @@ section p { margin:.4rem 0; }
 ul { list-style:none; margin:.4rem 0; padding:0; }
 li { padding:.45rem 0; border-bottom:1px solid var(--line); }
 li:last-child { border-bottom:none; }
+li.taprow { display:flex; flex-wrap:wrap; align-items:center; padding:.35rem 0; }
+li.taprow > a { flex:1 1 auto; }   /* the title taps across the row, up to its label */
+li.taprow .appmark { flex:0 0 auto; }
+li.taprow .meta { flex:1 0 100%; } /* agent and age drop to their own line */
 .note { color:var(--warn); font-size:.9rem; }
 .meta { color:var(--muted); font-size:.85rem; }
 .appmark { color:var(--muted); font-size:.85rem; margin-left:.45rem; font-weight:400; }
@@ -328,7 +333,7 @@ def render_waiting(data, state):
         age = age_of(note)
         if age:
             meta.append(esc(age))
-        line = "<li>%s" % shown
+        line = '<li%s>%s' % (' class="taprow"' if safe_link(note.get("link")) else "", shown)
         if meta:
             line += '<div class="meta">%s</div>' % " &middot; ".join(meta)
         return line + "</li>"
@@ -392,9 +397,10 @@ def render_digest(data, state):
             shown = esc(text)
             link = item.get("link")
             hidden_chat = chat and same_place(link, chat) and not show_chat_link
-            if safe_link(link) and not (hidden_chat and not approval_link(link, data)):
+            tappable = safe_link(link) and not (hidden_chat and not approval_link(link, data))
+            if tappable:
                 shown = marked_link(link, esc(text), data)
-            line = "<li>%s" % shown
+            line = '<li%s>%s' % (' class="taprow"' if tappable else "", shown)
             agent = item.get("agent")
             if isinstance(agent, str) and agent.strip():
                 line += '<div class="meta">%s</div>' % esc(agent)
@@ -403,11 +409,11 @@ def render_digest(data, state):
     return bits
 
 
-def fmt_today():
-    """Today's date as the computer sees it when the page is built, like
-    'Thursday, December 24, 2026'. Computed at runtime, never hardcoded."""
-    today = datetime.now()
-    return "%s, %s %d, %d" % (today.strftime("%A"), today.strftime("%B"), today.day, today.year)
+def fmt_today(moment):
+    """The date the facts were made, like 'Thursday, December 24, 2026'.
+    Counted from the made field, never from the computer's clock."""
+    return "%s, %s %d, %d" % (moment.strftime("%A"), moment.strftime("%B"),
+                              moment.day, moment.year)
 
 
 def page_html(data, states):
@@ -417,7 +423,10 @@ def page_html(data, states):
     header += ' <a href="/">Reload</a>'
     body = [
         "<header>%s</header>" % header,
-        '<p class="meta">%s</p>' % esc(fmt_today()),
+    ]
+    if made:
+        body.append('<p class="meta">%s</p>' % esc(fmt_today(made)))
+    body += [
         '<section id="status" data-state="%s"><h2>Status</h2>%s</section>'
         % (status, "".join(render_status(data, status))),
         '<section id="waiting" data-state="%s"><h2>Waiting for you</h2>%s</section>'
