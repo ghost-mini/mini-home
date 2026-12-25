@@ -11,6 +11,7 @@ anything. Standard library only, no network, writes no files.
 import json
 import re
 import sys
+import unicodedata
 from datetime import datetime, timedelta
 from html import escape
 from urllib.parse import urlsplit
@@ -67,6 +68,10 @@ li { padding:.45rem 0; border-bottom:1px solid var(--line); }
 li:last-child { border-bottom:none; }
 .note { color:var(--warn); font-size:.9rem; }
 .meta { color:var(--muted); font-size:.85rem; }
+/* The one line at the top, and the quiet mark on a waiting note older than
+   a week: a thin edge, nothing loud. */
+.summary { font-weight:600; margin:0 0 .2rem; }
+li.old { border-left:2px solid var(--warn); padding-left:.6rem; }
 .appmark { color:var(--muted); font-size:.85rem; margin-left:.45rem; font-weight:400;
            flex-shrink:0; }   /* never squeezed in the tappable row */
 .stale { color:var(--muted); }
@@ -216,6 +221,88 @@ def chat_allowed(data):
     return True
 
 
+def status_frag(parts):
+    """How the parts that aren't fine and those that couldn't be checked are
+    named, in the summary line's words; empty when every part is fine."""
+    broken, unknown = [], []
+    for part in parts:
+        if not isinstance(part, dict):
+            unknown.append("(unreadable part)")
+            continue
+        name = part_name(part) or "(unnamed part)"
+        ok = part.get("ok")
+        if ok is False:
+            broken.append(name)
+        elif ok is not True:
+            unknown.append(name)
+    if not broken:
+        return ("Couldn't check: " + ", ".join(unknown)) if unknown else ""
+    frag = "Not fine: " + ", ".join(broken)
+    if unknown:
+        frag += "; couldn't check: " + ", ".join(unknown)
+    return frag
+
+
+def oldest_wait_phrase(data):
+    """", the oldest for 10 days", counted from the notes' own times and the
+    collection time; empty when the age can't be worked out or is under a
+    minute, so the line never claims an age that isn't known."""
+    made = parse_time(data.get("made"))
+    waiting = data.get("waiting")
+    if not made or not isinstance(waiting, list):
+        return ""
+    oldest = None
+    for note in waiting:
+        added = parse_time(note.get("added")) if isinstance(note, dict) else None
+        if not added:
+            continue
+        delta = span(added, made)
+        if oldest is None or delta > oldest:
+            oldest = delta
+    if oldest is None:
+        return ""
+    phrase = age_word(oldest)
+    if phrase == "just now":
+        return ""
+    return ", the oldest for " + phrase[:-len(" ago")]
+
+
+def summary_text(data, states):
+    """The one line at the very top, answering the three questions from the
+    same facts the sections use — nothing new is fetched or invented."""
+    status, wstate, dstate = states
+    parts = data.get("parts") if isinstance(data.get("parts"), list) else []
+    if not parts:
+        frag = "Couldn't check the parts."
+    elif status == "ok":
+        frag = "All %d part%s running" % (len(parts), "" if len(parts) == 1 else "s")
+    else:
+        frag = status_frag(parts)
+
+    if wstate == "unknown":
+        frag += " · Waiting: couldn't check"
+    elif wstate == "none":
+        frag += " · Nothing waiting"
+    else:
+        waiting = data.get("waiting")
+        frag += " · %d note%s waiting" % (len(waiting), "" if len(waiting) == 1 else "s")
+        frag += oldest_wait_phrase(data)
+
+    digest = data.get("digest")
+    if dstate == "unknown" or not isinstance(digest, dict):
+        frag += " · Digest: couldn't check"
+    elif dstate == "none":
+        frag += " · No digest yet"
+    else:
+        frag += " · Digest"
+        posted_at = parse_time(digest.get("posted"))
+        if posted_at:
+            frag += " " + fmt_when(posted_at)
+        else:
+            frag += ": couldn't check when it was posted"
+    return frag
+
+
 def section_state(data):
     """(status, waiting, digest) states."""
     parts = data.get("parts")
@@ -259,8 +346,8 @@ def render_status(data, state):
         dots = "".join('<li><span class="dot">&#9679;</span>&nbsp;%s</li>' % esc(part_name(part) or "(unnamed part)")
                        for part in parts if isinstance(part, dict))
         bits.append('<details><summary class="calm"><span class="tick">&#10003;</span>'
-                    'All %d parts running</summary><ul>%s</ul></details>'
-                    % (len(parts), dots))
+                    'All %d part%s running</summary><ul>%s</ul></details>'
+                    % (len(parts), "" if len(parts) == 1 else "s", dots))
     else:
         if not parts:
             bits.append('<p>Couldn\'t check the parts.</p>')
@@ -289,6 +376,8 @@ def render_status(data, state):
                 unknown.append('<li class="unknown"><span class="mark-unknown">?</span> %s '
                                '&mdash; couldn\'t check</li>' % shown)
         if broken or unknown:
+            # Listed openly under Status, not folded: a part that's broken or
+            # couldn't be checked is the first thing to see.
             bits.append("<ul>%s</ul>" % "".join(broken + unknown))
         if fine:
             bits.append('<details><summary>%d other part%s running</summary><ul>%s</ul></details>'
@@ -321,6 +410,12 @@ def render_waiting(data, state):
             return None
         return age_word(span(added, made))
 
+    def is_old(note):
+        """Older than a week, counted from the collection time like every
+        other age; without both times the age can't be counted, so no mark."""
+        added = parse_time(note.get("added")) if isinstance(note, dict) else None
+        return bool(made and added and span(added, made) > timedelta(days=7))
+
     def note_line(note):
         if not isinstance(note, dict):
             return '<li><span class="meta">(couldn\'t read)</span></li>'
@@ -337,13 +432,11 @@ def render_waiting(data, state):
                 shown = marked_link(note["link"], shown, data)
                 row = True
         meta = []
-        writer = note.get("from")
-        if isinstance(writer, str) and writer.strip():
-            meta.append(esc(writer))
         age = age_of(note)
         if age:
             meta.append(esc(age))
-        line = "<li>%s" % (tappable_row(shown) if row else shown)
+        line = '<li%s>%s' % (' class="old"' if is_old(note) else "",
+                             tappable_row(shown) if row else shown)
         if meta:
             line += '<div class="meta">%s</div>' % " &middot; ".join(meta)
         return line + "</li>"
@@ -357,14 +450,36 @@ def render_waiting(data, state):
             return (0, span(made, added).total_seconds())   # added - made, oldest first
         return (0, added.replace(tzinfo=None).timestamp())
 
-    ordered = sorted(waiting, key=order)
-    bits = ['<p>%d note%s waiting for your review.</p>'
+    # Notes grouped by the agent that wrote them; the group whose oldest note
+    # is oldest comes first, and notes with no readable writer group last.
+    groups = {}
+    for note in waiting:
+        writer = note.get("from") if isinstance(note, dict) else None
+        if not (isinstance(writer, str) and writer.strip()):
+            key = None
+        else:
+            # The same agent written with another Unicode form, stray space
+            # inside the name or another case is one writer: names are
+            # compared after stripping, one space between words, NFC and
+            # casefold; the heading shows the first spelling as written.
+            text = unicodedata.normalize("NFC", writer.strip())
+            shown_name = " ".join(text.split())
+            key = shown_name.casefold()
+        entry = groups.setdefault(key, [shown_name if key else None, []])
+        entry[1].append(note)
+
+    def group_order(item):
+        key, entry = item
+        return (min(order(n) for n in entry[1]), 0 if key else 1)
+
+    bits = ['<details><summary class="calm">%d note%s waiting for your review.</summary>'
             % (len(waiting), "" if len(waiting) == 1 else "s")]
-    first, rest = ordered[:5], ordered[5:]
-    bits.append("<ul>%s</ul>" % "".join(note_line(n) for n in first))
-    if rest:
-        bits.append('<details><summary>and %d more</summary><ul>%s</ul></details>'
-                    % (len(rest), "".join(note_line(n) for n in rest)))
+    for key, entry in sorted(groups.items(), key=group_order):
+        writer = entry[0]
+        heading = esc(writer) if writer else "(no writer)"
+        bits.append("<h3>%s</h3><ul>%s</ul>"
+                    % (heading, "".join(note_line(n) for n in sorted(entry[1], key=order))))
+    bits.append("</details>")
     return bits
 
 
@@ -397,7 +512,7 @@ def render_digest(data, state):
         items = digest.get(key)
         if not isinstance(items, list) or not items:
             continue
-        bits.append("<h3>%s</h3><ul>" % label)
+        rows = []
         for item in items:
             if not isinstance(item, dict):
                 continue
@@ -415,8 +530,14 @@ def render_digest(data, state):
             agent = item.get("agent")
             if isinstance(agent, str) and agent.strip():
                 line += '<div class="meta">%s</div>' % esc(agent)
-            bits.append(line + "</li>")
-        bits.append("</ul>")
+            rows.append(line + "</li>")
+        if key == "needs":
+            if rows:   # every item unreadable is no list to show, not an empty heading
+                bits.append("<h3>%s</h3><ul>%s</ul>" % (label, "".join(rows)))
+        elif rows:   # Done and Running fold to their count; Needs you stays open.
+            # The count is the rows actually shown, never the raw list length.
+            bits.append('<details><summary>%s (%d)</summary><ul>%s</ul></details>'
+                        % (label, len(rows), "".join(rows)))
     return bits
 
 
@@ -432,7 +553,8 @@ def page_html(data, states):
     made = parse_time(data.get("made"))
     header = "<span>%s</span>" % esc(fmt_when(made)) if made else "<span>Couldn't check the time</span>"
     header += ' <a href="/">Reload</a>'
-    body = ["<header>%s</header>" % header]
+    body = ['<p class="summary">%s</p>' % esc(summary_text(data, states)),
+            "<header>%s</header>" % header]
     if made:   # the date comes from the facts; no date at all when made is unreadable
         body.append('<p class="meta">%s</p>' % esc(fmt_today(made)))
     body += [
