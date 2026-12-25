@@ -149,21 +149,19 @@ class TestPage(unittest.TestCase):
         self.assertIn("5 notes waiting", page.text)
         self.assertNotIn("and ", page.text)
 
-    def test_six_waiting_notes_show_five_then_and_one_more(self):
+    def test_notes_with_no_writer_group_under_one_heading(self):
         notes = [{"title": "N%d" % i, "from": None, "added": None, "link": None} for i in range(6)]
         _, page, _ = run(self.calm(waiting=notes))
         self.assertIn("6 notes waiting", page.text)
-        self.assertIn("and 1 more", page.text)
+        self.assertIn("(no writer)", page.text)
 
-    def test_oldest_waiting_shows_first_with_true_total(self):
+    def test_every_waiting_note_is_shown_with_the_true_total(self):
         data = example("busy")                    # made 18:42 on the 24th, 12 notes
         data["waiting"] = [dict(n, title=n["title"] + " MARK") for n in data["waiting"]]
         _, page, _ = run(data)
         self.assertIn("12 notes waiting", page.text)
-        shown = page.text.split("and 7 more")[0]
-        self.assertIn("Library opening hours MARK", shown)        # oldest, 11 days
-        self.assertIn("A very long title", shown)
-        self.assertNotIn("Trip ideas", shown)                      # 4 days, in "more"
+        for note in data["waiting"]:
+            self.assertIn(note["title"], page.text)
 
     def test_writer_and_age_from_made(self):
         data = self.calm(waiting=[{"title": "T", "from": "Scout",

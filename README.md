@@ -14,11 +14,11 @@ python3 home_page.py < data.json > page.html
 
 Standard library only. No network, no files written. If the input isn't readable JSON, it prints a page that says the home screen couldn't read its data and exits with code 2.
 
-The page always shows three sections in the same order — **Status**, then **Waiting for you**, then **Latest digest** — in one narrow, centered column that follows the phone's light or dark setting. It shows the collection time with the day at the top, next to a Reload link.
+The page opens with one summary line at the very top that answers all three questions — what's running, how much is waiting, when the last digest landed — from the same facts the sections use. Below it the page always shows three sections in the same order — **Status**, then **Waiting for you**, then **Latest digest** — in one narrow, centered column that follows the phone's light or dark setting. It shows the collection time with the day at the top, next to a Reload link.
 
 - **Status** turns red and names every part that isn't fine, with a plain-words sentence about what won't work because of it (each sentence sits under its own broken part, and shows only once even if two parts share it). Parts that couldn't be checked say "couldn't check" and look different from broken ones. When all is well it's one calm line, "All 6 parts running", and tapping it opens the full list. A small note about memory appears only when free memory is below 10%.
-- **Waiting** lists the five oldest notes first (oldest is most overdue), each with its writer and age counted from the collection time, never the clock. More waiting notes open under "and N more". The true total is always shown.
-- **Digest** shows the latest digest's day and time, and only its non-empty lists. A digest over 24 hours old is shown quieter, with no warning, because digests are skipped when nothing is new.
+- **Waiting** groups the notes by the agent that wrote them, the group with the oldest note first, and counts each note's age from the collection time, never the clock. A note older than a week gets a quiet mark: a thin edge on its line. The whole list folds under its count line, and the true total is always shown.
+- **Digest** shows the latest digest's day and time, and only its non-empty lists. "Needs you" stays open; "Done" and "Running when posted" fold to their counts. A digest over 24 hours old is shown quieter, with no warning, because digests are skipped when nothing is new.
 
 The link to the chat app appears at the bottom only when the Chat app, Gateway and Local models parts are all present and fine. Digest items that point to the chat app show as plain text whenever that link is hidden.
 
