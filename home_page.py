@@ -73,7 +73,7 @@ li.taprow .meta { flex:1 0 100%; } /* agent and age drop to their own line */
 .mark-unknown { color:var(--warn); font-weight:600; }
 .bad { color:var(--bad); font-weight:700; }
 .detail { display:block; }
-details { margin:.4rem 0; }
+details { margin:.15rem 0; }
 summary { cursor:pointer; color:var(--muted); font-size:.95rem; list-style:none; }
 summary::-webkit-details-marker { display:none; }
 summary::before { content:"\\203A"; display:inline-block; margin-right:.45rem;
@@ -81,7 +81,7 @@ summary::before { content:"\\203A"; display:inline-block; margin-right:.45rem;
 details[open] summary::before { transform:rotate(90deg); }
 summary.calm { color:var(--fg); }
 .tick { color:var(--good); font-weight:700; margin-right:.35rem; }
-footer { margin-top:2rem; border-top:1px solid var(--line); padding-top:.5rem; }
+footer { margin-top:1rem; border-top:1px solid var(--line); padding-top:.5rem; }
 """
 
 
