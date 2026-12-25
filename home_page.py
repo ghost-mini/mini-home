@@ -48,10 +48,9 @@ header { display:flex; justify-content:space-between; align-items:baseline;
          gap:1rem; color:var(--muted); font-size:.9rem; border-bottom:1px solid var(--line);
          padding-bottom:.5rem; margin-bottom:1rem; }
 header a { color:var(--muted); }
-a, summary { align-items:center; min-height:44px;
-             color:var(--fg); text-decoration-color:var(--muted); }
-a { display:inline-flex; }
-summary { display:flex; }
+a, summary { color:var(--fg); text-decoration-color:var(--muted); }
+a { display:inline; padding-block:.6rem; }   /* in text flow, so the mark follows it; ~44px tall */
+summary { display:flex; align-items:center; min-height:44px; }
 h1 { font-size:1.2rem; margin:0; }
 h2 { font-size:.85rem; text-transform:uppercase; letter-spacing:.06em;
      color:var(--muted); margin:1.6rem 0 .4rem; }
