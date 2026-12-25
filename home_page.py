@@ -570,18 +570,41 @@ def render_week(data, state):
         return ["<p>Nothing finished in the last 7 days</p>"]
     if state != "shown":
         return ["<p>Couldn't check this week</p>"]
-    rows = []
+
+    def item_line(item):
+        text = item.get("text")
+        if isinstance(text, str) and text.strip():
+            return "<li>%s</li>" % esc(text)
+        return '<li><span class="meta">(no text)</span></li>'
+
+    # Items grouped by the agent that finished them, matched the way the
+    # waiting notes match their writers: strip, one space between words,
+    # NFC and casefold. The heading shows the first spelling as written.
+    # Groups keep the order their agents first appear in the data (the
+    # data arrives newest first, so that is newest group first), and the
+    # unnamed group goes last.
+    groups = {}          # key -> [first spelling or None, items]
     for item in data.get("week", {}).get("done") or []:
         if not isinstance(item, dict):
             continue
-        text = item.get("text")
-        if isinstance(text, str) and text.strip():
-            rows.append("<li>%s</li>" % esc(text))
+        agent = item.get("agent")
+        if isinstance(agent, str) and agent.strip():
+            shown_name = " ".join(unicodedata.normalize("NFC", agent.strip()).split())
+            key = shown_name.casefold()
         else:
-            rows.append('<li><span class="meta">(no text)</span></li>')
-    n = len(rows)   # the count is the items that can be shown, never the raw list length
-    return ['<details><summary>%d thing%s finished</summary><ul>%s</ul></details>'
-            % (n, "" if n == 1 else "s", "".join(rows))]
+            key, shown_name = None, None
+        groups.setdefault(key, [shown_name, []])[1].append(item)
+
+    n = sum(len(entry[1]) for entry in groups.values())
+    # the count is the items that can be shown, never the raw list length
+    bits = ['<details><summary>%d thing%s finished</summary>'
+            % (n, "" if n == 1 else "s")]
+    for key, entry in sorted(groups.items(), key=lambda kv: (1 if kv[0] is None else 0,)):
+        heading = esc(entry[0]) if entry[0] else "(no agent)"
+        bits.append("<h3>%s</h3><ul>%s</ul>"
+                    % (heading, "".join(item_line(i) for i in entry[1])))
+    bits.append("</details>")
+    return bits
 
 
 def fmt_today(moment):
