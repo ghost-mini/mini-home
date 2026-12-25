@@ -571,11 +571,34 @@ def render_week(data, state):
     if state != "shown":
         return ["<p>Couldn't check this week</p>"]
 
+    made = parse_time(data.get("made"))
+
+    def item_age(item):
+        """The item's age from its own time against the collection time,
+        parsed and worded like every other age on the page. None when either
+        time is missing or unreadable, so the item shows no time."""
+        at = parse_time(item.get("at"))
+        if not (made and at):
+            return None
+        return age_word(span(at, made))
+
     def item_line(item):
         text = item.get("text")
         if isinstance(text, str) and text.strip():
-            return "<li>%s</li>" % esc(text)
-        return '<li><span class="meta">(no text)</span></li>'
+            body = esc(text)
+        else:
+            body = '<span class="meta">(no text)</span>'
+        line = "<li>%s" % body
+        age = item_age(item)
+        if age:
+            line += '<div class="meta">%s</div>' % esc(age)
+        return line + "</li>"
+
+    def item_order(item):
+        """Items keep the order they arrive in (the data arrives newest
+        first); ones with a missing or unreadable time sit last in the
+        group. The sort is stable, so it never reorders the readable ones."""
+        return 0 if parse_time(item.get("at")) else 1
 
     # Items grouped by the agent that finished them, matched the way the
     # waiting notes match their writers: strip, one space between words,
@@ -602,7 +625,8 @@ def render_week(data, state):
     for key, entry in sorted(groups.items(), key=lambda kv: (1 if kv[0] is None else 0,)):
         heading = esc(entry[0]) if entry[0] else "(no agent)"
         bits.append("<h3>%s</h3><ul>%s</ul>"
-                    % (heading, "".join(item_line(i) for i in entry[1])))
+                    % (heading, "".join(item_line(i)
+                                        for i in sorted(entry[1], key=item_order))))
     bits.append("</details>")
     return bits
 
