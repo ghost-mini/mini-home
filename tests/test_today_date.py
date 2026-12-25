@@ -12,15 +12,22 @@ from test_home_page import example, run
 DATE_LINE = re.compile(r"[A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2}, \d{4}")
 
 
+def date_of(moment):
+    return "%s, %s %d, %d" % (moment.strftime("%A"), moment.strftime("%B"),
+                              moment.day, moment.year)
+
+
 class TestTodayDate(unittest.TestCase):
     def test_today_comes_from_the_clock_not_the_data(self):
         # The data's "made" is a fixed 2026 date; the page's date must follow
-        # the moment the script runs, whatever day that is.
+        # the moment the script runs, whatever day that is. The clock is read
+        # on both sides of the run so a midnight flip can't fail a correct page.
+        before = date_of(datetime.now())
         _, page, _ = run(example("calm"))
-        today = datetime.now()
-        expected = "%s, %s %d, %d" % (today.strftime("%A"), today.strftime("%B"),
-                                      today.day, today.year)
-        self.assertIn(expected, page.text)
+        after = date_of(datetime.now())
+        match = DATE_LINE.search(page.text)
+        self.assertIsNotNone(match, "no 'Weekday, Month D, YYYY' line on the page")
+        self.assertIn(match.group(0), (before, after))
 
     def test_date_line_sits_before_the_status_section(self):
         _, page, _ = run(example("calm"))
