@@ -541,6 +541,49 @@ def render_digest(data, state):
     return bits
 
 
+def week_state(data):
+    """The week section's state: shown, none or unknown.
+
+    Missing is never "nothing": unknown unless the week came in whole —
+    every source answered and `done` a real empty list is the only path
+    to none; any finished item that can be shown is shown.
+    """
+    week = data.get("week")
+    if not isinstance(week, dict):
+        return "unknown"
+    done = week.get("done")
+    if not isinstance(done, list):
+        return "unknown"        # a missing or null done never means "nothing finished"
+    if not done:
+        # A real empty list says "nothing finished" only when every source answered.
+        unchecked = week.get("unchecked")
+        if isinstance(unchecked, list) and not unchecked:
+            return "none"
+        return "unknown"
+    if any(isinstance(item, dict) for item in done):
+        return "shown"
+    return "unknown"            # items came in but none of them can be shown
+
+
+def render_week(data, state):
+    if state == "none":
+        return ["<p>Nothing finished in the last 7 days</p>"]
+    if state != "shown":
+        return ["<p>Couldn't check this week</p>"]
+    rows = []
+    for item in data.get("week", {}).get("done") or []:
+        if not isinstance(item, dict):
+            continue
+        text = item.get("text")
+        if isinstance(text, str) and text.strip():
+            rows.append("<li>%s</li>" % esc(text))
+        else:
+            rows.append('<li><span class="meta">(no text)</span></li>')
+    n = len(rows)   # the count is the items that can be shown, never the raw list length
+    return ['<details><summary>%d thing%s finished</summary><ul>%s</ul></details>'
+            % (n, "" if n == 1 else "s", "".join(rows))]
+
+
 def fmt_today(moment):
     """'Thursday, December 24, 2026', from the facts' own moment, never
     from the computer's clock."""
@@ -564,6 +607,8 @@ def page_html(data, states):
         % (wstate, "".join(render_waiting(data, wstate))),
         '<section id="digest" data-state="%s"><h2>Latest digest</h2>%s</section>'
         % (dstate, "".join(render_digest(data, dstate))),
+        '<section id="week" data-state="%s">%s</section>'
+        % (week_state(data), "".join(render_week(data, week_state(data)))),
     ]
     chat = data.get("chat")
     if chat_allowed(data) and safe_link(chat):
