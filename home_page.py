@@ -374,6 +374,13 @@ def render_digest(data, state):
     return bits
 
 
+def fmt_today():
+    """Today's date as the computer sees it when the page is built, like
+    'Thursday, December 24, 2026'. Computed at runtime, never hardcoded."""
+    today = datetime.now()
+    return "%s, %s %d, %d" % (today.strftime("%A"), today.strftime("%B"), today.day, today.year)
+
+
 def page_html(data, states):
     status, wstate, dstate = states
     made = parse_time(data.get("made"))
@@ -381,6 +388,7 @@ def page_html(data, states):
     header += ' <a href="/">Reload</a>'
     body = [
         "<header>%s</header>" % header,
+        '<p class="meta">%s</p>' % esc(fmt_today()),
         '<section id="status" data-state="%s"><h2>Status</h2>%s</section>'
         % (status, "".join(render_status(data, status))),
         '<section id="waiting" data-state="%s"><h2>Waiting for you</h2>%s</section>'
