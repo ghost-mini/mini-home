@@ -43,6 +43,28 @@ class TestSummaryLine(unittest.TestCase):
         self.assertIn("All 6 parts running", page.text)
         self.assertIn("Digest", page.text)     # the digest time is its own fact
 
+    def test_summary_says_when_the_digest_posted_time_cannot_be_checked(self):
+        for posted in ("garbage", None, 42):
+            data = example("calm")
+            data["digest"]["posted"] = posted
+            _, page, _ = run(data)
+            self.assertIn("Digest: couldn't check when it was posted",
+                          page.text, repr(posted))
+
+
+class TestStatusFolding(unittest.TestCase):
+    def test_broken_and_unchecked_parts_fold_under_their_names(self):
+        _, page, _ = run(example("trouble"))   # Gateway and Backups broken,
+        # Web search uncheckable
+        section = page.html.split('id="status"')[1].split("</section>")[0]
+        self.assertIn('<details><summary>Not fine: Gateway, Backups; '
+                      'couldn&#x27;t check: Web search</summary>', section)
+        self.assertNotIn("<details open", section)
+        _, page, _ = run(example("partial"))   # Vault connection uncheckable
+        section = page.html.split('id="status"')[1].split("</section>")[0]
+        self.assertIn("<details><summary>Couldn&#x27;t check: Vault "
+                      "connection</summary>", section)
+
 
 class TestWaitingLayout(unittest.TestCase):
     def test_notes_are_grouped_by_the_agent_that_wrote_them(self):
@@ -95,6 +117,21 @@ class TestWaitingLayout(unittest.TestCase):
         _, page, _ = run(data)
         self.assertNotIn('class="old"', page.html)
 
+    def test_the_same_writer_written_two_ways_is_one_group(self):
+        # Stray space and NFC/NFD forms of the same name must not split a writer.
+        data = example("calm")
+        data["waiting"] = [
+            {"title": "Padded", "from": " Scout ", "added": "2026-12-24T08:00:00-08:00", "link": None},
+            {"title": "Plain", "from": "Scout", "added": "2026-12-24T08:05:00-08:00", "link": None},
+            {"title": "Accented NFD", "from": "Jose\u0301", "added": "2026-12-24T08:10:00-08:00", "link": None},
+            {"title": "Accented NFC", "from": "Jos\u00e9", "added": "2026-12-24T08:15:00-08:00", "link": None},
+        ]
+        _, page, _ = run(data)
+        self.assertEqual(page.text.count("Scout"), 1)
+        self.assertEqual(page.text.count("Jos\u00e9"), 1)
+        for title in ("Padded", "Plain", "Accented NFD", "Accented NFC"):
+            self.assertIn(title, page.text)
+
 
 class TestDigestFolding(unittest.TestCase):
     def test_needs_you_stays_open_while_done_and_running_fold(self):
@@ -108,6 +145,15 @@ class TestDigestFolding(unittest.TestCase):
         # The folded lists are still in the page, as plain text.
         self.assertIn("Find a quiet keyboard", section)
         self.assertIn("Summarize this week&#x27;s notes", section)
+
+    def test_the_fold_counts_only_the_rows_actually_shown(self):
+        data = example("busy")
+        data["digest"]["done"] = [None, {"text": "Real done", "link": None}, "junk", 42]
+        data["digest"]["running"] = [None, None]
+        _, page, _ = run(data)
+        section = page.html.split('id="digest"')[1].split("</section>")[0]
+        self.assertIn("Done (1)", section)
+        self.assertNotIn("Running when posted", section)   # nothing readable to show
 
 
 if __name__ == "__main__":

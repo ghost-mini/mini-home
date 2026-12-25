@@ -11,6 +11,7 @@ anything. Standard library only, no network, writes no files.
 import json
 import re
 import sys
+import unicodedata
 from datetime import datetime, timedelta
 from html import escape
 from urllib.parse import urlsplit
@@ -220,6 +221,28 @@ def chat_allowed(data):
     return True
 
 
+def status_frag(parts):
+    """How the parts that aren't fine and those that couldn't be checked are
+    named, in the summary line's words; empty when every part is fine."""
+    broken, unknown = [], []
+    for part in parts:
+        if not isinstance(part, dict):
+            unknown.append("(unreadable part)")
+            continue
+        name = part_name(part) or "(unnamed part)"
+        ok = part.get("ok")
+        if ok is False:
+            broken.append(name)
+        elif ok is not True:
+            unknown.append(name)
+    if not broken:
+        return ("Couldn't check: " + ", ".join(unknown)) if unknown else ""
+    frag = "Not fine: " + ", ".join(broken)
+    if unknown:
+        frag += "; couldn't check: " + ", ".join(unknown)
+    return frag
+
+
 def summary_text(data, states):
     """The one line at the very top, answering the three questions from the
     same facts the sections use — nothing new is fetched or invented."""
@@ -227,26 +250,10 @@ def summary_text(data, states):
     parts = data.get("parts") if isinstance(data.get("parts"), list) else []
     if not parts:
         frag = "Couldn't check the parts."
+    elif status == "ok":
+        frag = "All %d parts running" % len(parts)
     else:
-        broken, unknown = [], []
-        for part in parts:
-            if not isinstance(part, dict):
-                unknown.append("(unreadable part)")
-                continue
-            name = part_name(part) or "(unnamed part)"
-            ok = part.get("ok")
-            if ok is False:
-                broken.append(name)
-            elif ok is not True:
-                unknown.append(name)
-        if status == "ok":
-            frag = "All %d parts running" % len(parts)
-        elif status == "problem":
-            frag = "Not fine: " + ", ".join(broken)
-            if unknown:
-                frag += "; couldn't check: " + ", ".join(unknown)
-        else:
-            frag = "Couldn't check: " + ", ".join(broken + unknown)
+        frag = status_frag(parts)
 
     if wstate == "unknown":
         frag += " · Waiting: couldn't check"
@@ -266,6 +273,8 @@ def summary_text(data, states):
         posted_at = parse_time(digest.get("posted"))
         if posted_at:
             frag += " " + fmt_when(posted_at)
+        else:
+            frag += ": couldn't check when it was posted"
     return frag
 
 
@@ -342,7 +351,10 @@ def render_status(data, state):
                 unknown.append('<li class="unknown"><span class="mark-unknown">?</span> %s '
                                '&mdash; couldn\'t check</li>' % shown)
         if broken or unknown:
-            bits.append("<ul>%s</ul>" % "".join(broken + unknown))
+            # The summary line already names them; the list folds under the
+            # same names, one tap away.
+            bits.append('<details><summary>%s</summary><ul>%s</ul></details>'
+                        % (esc(status_frag(parts)), "".join(broken + unknown)))
         if fine:
             bits.append('<details><summary>%d other part%s running</summary><ul>%s</ul></details>'
                         % (fine, "" if fine == 1 else "s",
@@ -421,6 +433,10 @@ def render_waiting(data, state):
         writer = note.get("from") if isinstance(note, dict) else None
         if not (isinstance(writer, str) and writer.strip()):
             writer = None
+        else:
+            # The same agent written with stray space or another Unicode form
+            # is one writer: names are compared after stripping and NFC.
+            writer = unicodedata.normalize("NFC", writer.strip())
         groups.setdefault(writer, []).append(note)
 
     def group_order(item):
@@ -487,9 +503,10 @@ def render_digest(data, state):
             rows.append(line + "</li>")
         if key == "needs":
             bits.append("<h3>%s</h3><ul>%s</ul>" % (label, "".join(rows)))
-        else:   # Done and Running fold to their count; Needs you stays open.
+        elif rows:   # Done and Running fold to their count; Needs you stays open.
+            # The count is the rows actually shown, never the raw list length.
             bits.append('<details><summary>%s (%d)</summary><ul>%s</ul></details>'
-                        % (label, len(items), "".join(rows)))
+                        % (label, len(rows), "".join(rows)))
     return bits
 
 
