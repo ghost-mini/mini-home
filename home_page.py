@@ -60,8 +60,8 @@ section p { margin:.4rem 0; }
 ul { list-style:none; margin:.4rem 0; padding:0; }
 li { padding:.45rem 0; border-bottom:1px solid var(--line); }
 li:last-child { border-bottom:none; }
-li.taprow { display:flex; flex-wrap:wrap; align-items:center; padding:.35rem 0; }
-li.taprow > a { flex:1 1 auto; }   /* the title taps across the row, up to its label */
+li.taprow { display:flex; flex-wrap:wrap; align-items:center; row-gap:.2rem; padding:.35rem 0; }
+li.taprow > a { flex:1 1 0; min-width:0; }   /* the title taps across the row, up to its label; a long title wraps inside, keeping the label beside it */
 li.taprow .appmark { flex:0 0 auto; }
 li.taprow .meta { flex:1 0 100%; } /* agent and age drop to their own line */
 .note { color:var(--warn); font-size:.9rem; }
@@ -383,7 +383,7 @@ def render_digest(data, state):
 
     show_chat_link = chat_allowed(data) and safe_link(data.get("chat"))
     chat = data.get("chat") if safe_link(data.get("chat")) else None
-    for key, label in (("needs", "Needs you"), ("done", "Done"), ("running", "Running when posted")):
+    for key, label in (("needs", "Needs you"), ("done", "Done"), ("running", "Running")):
         items = digest.get(key)
         if not isinstance(items, list) or not items:
             continue
