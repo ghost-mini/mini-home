@@ -243,6 +243,30 @@ def status_frag(parts):
     return frag
 
 
+def oldest_wait_phrase(data):
+    """", the oldest for 10 days", counted from the notes' own times and the
+    collection time; empty when the age can't be worked out or is under a
+    minute, so the line never claims an age that isn't known."""
+    made = parse_time(data.get("made"))
+    waiting = data.get("waiting")
+    if not made or not isinstance(waiting, list):
+        return ""
+    oldest = None
+    for note in waiting:
+        added = parse_time(note.get("added")) if isinstance(note, dict) else None
+        if not added:
+            continue
+        delta = span(added, made)
+        if oldest is None or delta > oldest:
+            oldest = delta
+    if oldest is None:
+        return ""
+    phrase = age_word(oldest)
+    if phrase == "just now":
+        return ""
+    return ", the oldest for " + phrase[:-len(" ago")]
+
+
 def summary_text(data, states):
     """The one line at the very top, answering the three questions from the
     same facts the sections use — nothing new is fetched or invented."""
@@ -262,6 +286,7 @@ def summary_text(data, states):
     else:
         waiting = data.get("waiting")
         frag += " · %d note%s waiting" % (len(waiting), "" if len(waiting) == 1 else "s")
+        frag += oldest_wait_phrase(data)
 
     digest = data.get("digest")
     if dstate == "unknown" or not isinstance(digest, dict):
@@ -351,10 +376,9 @@ def render_status(data, state):
                 unknown.append('<li class="unknown"><span class="mark-unknown">?</span> %s '
                                '&mdash; couldn\'t check</li>' % shown)
         if broken or unknown:
-            # The summary line already names them; the list folds under the
-            # same names, one tap away.
-            bits.append('<details><summary>%s</summary><ul>%s</ul></details>'
-                        % (esc(status_frag(parts)), "".join(broken + unknown)))
+            # Listed openly under Status, not folded: a part that's broken or
+            # couldn't be checked is the first thing to see.
+            bits.append("<ul>%s</ul>" % "".join(broken + unknown))
         if fine:
             bits.append('<details><summary>%d other part%s running</summary><ul>%s</ul></details>'
                         % (fine, "" if fine == 1 else "s",

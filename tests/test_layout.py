@@ -23,9 +23,10 @@ class TestSummaryLine(unittest.TestCase):
 
     def test_summary_names_broken_and_unchecked_parts(self):
         _, page, _ = run(example("trouble"))   # Gateway and Backups broken,
-        # Web search uncheckable, 2 notes waiting, digest Tue 10:00 PM
+        # Web search uncheckable, 2 notes waiting (oldest added 9 hours before
+        # made), digest Tue 10:00 PM
         line = ("Not fine: Gateway, Backups; couldn't check: Web search · "
-                "2 notes waiting · Digest Tue 10:00 PM")
+                "2 notes waiting, the oldest for 9 hours · Digest Tue 10:00 PM")
         self.assertIn(line, page.text)
         self.assertLess(page.text.index(line), page.text.index("Status"))
 
@@ -52,18 +53,37 @@ class TestSummaryLine(unittest.TestCase):
                           page.text, repr(posted))
 
 
+    def test_summary_says_how_long_the_oldest_note_has_waited(self):
+        data = example("busy")                 # made Dec 24 18:42, oldest note
+        _, page, _ = run(data)                  # added Dec 13 → 10 days
+        self.assertIn("12 notes waiting, the oldest for 10 days", page.text)
+
+    def test_summary_drops_the_age_when_it_cannot_be_counted(self):
+        data = example("busy")
+        data["made"] = "garbage"                # no collection time
+        _, page, _ = run(data)
+        self.assertIn("12 notes waiting", page.text)
+        self.assertNotIn("oldest for", page.text)
+        data = example("busy")
+        data["waiting"] = [dict(n, added=None) for n in data["waiting"]]
+        _, page, _ = run(data)
+        self.assertIn("12 notes waiting", page.text)
+        self.assertNotIn("oldest for", page.text)
+
+
 class TestStatusFolding(unittest.TestCase):
-    def test_broken_and_unchecked_parts_fold_under_their_names(self):
+    def test_broken_and_unchecked_parts_are_listed_openly(self):
         _, page, _ = run(example("trouble"))   # Gateway and Backups broken,
         # Web search uncheckable
         section = page.html.split('id="status"')[1].split("</section>")[0]
-        self.assertIn('<details><summary>Not fine: Gateway, Backups; '
-                      'couldn&#x27;t check: Web search</summary>', section)
-        self.assertNotIn("<details open", section)
+        self.assertNotIn("Not fine:", section)   # no grey "Not fine:" line here
+        self.assertIn("<li", section)
+        # The fine parts still fold under their own count.
+        self.assertIn("<details><summary>3 other parts running</summary>", section)
         _, page, _ = run(example("partial"))   # Vault connection uncheckable
         section = page.html.split('id="status"')[1].split("</section>")[0]
-        self.assertIn("<details><summary>Couldn&#x27;t check: Vault "
-                      "connection</summary>", section)
+        self.assertIn("Vault connection", section.split("<details")[0])  # outside any fold
+        self.assertIn("<details><summary>5 other parts running</summary>", section)
 
 
 class TestWaitingLayout(unittest.TestCase):
