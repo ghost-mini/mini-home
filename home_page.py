@@ -54,7 +54,8 @@ a { display:inline; padding-block:.6rem; }
    least; the mark sits right after it, outside the link. Reload and the
    footer link get the same height. */
 .row { display:flex; align-items:center; }
-.row a, header a, footer a { display:flex; align-items:center; min-height:44px; }
+.row a { display:flex; align-items:center; flex-grow:1; min-height:44px; }  /* fill the row up to the mark */
+header a, footer a { display:flex; align-items:center; min-height:44px; }
 summary { display:flex; align-items:center; min-height:44px; }
 h1 { font-size:1.2rem; margin:0; }
 h2 { font-size:.85rem; text-transform:uppercase; letter-spacing:.06em;

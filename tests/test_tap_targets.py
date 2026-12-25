@@ -43,6 +43,14 @@ class TestTapTargets(unittest.TestCase):
             self.assertIn("appmark", after.attrs.get("class", ""))
             self.assertNotIn("appmark", node.text(), "the mark leaked inside the link text")
 
+    def test_row_link_fills_the_row_up_to_the_mark(self):
+        _, page, _ = run_page(example("calm"))
+        css = page.html.split("<style>")[1]
+        rules = [m.group(1) for m in re.finditer(r"\.row a[^{]*\{([^}]*)\}", css)]
+        self.assertTrue(rules, "no CSS rule for .row a")
+        self.assertTrue(any(re.search(r"flex-grow:\s*1|flex:\s*1", rule) for rule in rules),
+                        "the row link does not fill the row up to the mark")
+
     def test_rows_and_reload_and_footer_links_are_44px_tall_in_the_css(self):
         _, page, _ = run_page(example("calm"))
         css = page.html.split("<style>")[1]

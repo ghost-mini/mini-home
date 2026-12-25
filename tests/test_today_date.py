@@ -13,6 +13,12 @@ from test_home_page import example, run
 DATE_LINE = re.compile(r"[A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2}, \d{4}")
 
 
+def head_of(page):
+    """The page HTML before the first section: header and date line only, so a
+    title that happens to read like a date can't be mistaken for the line."""
+    return page.html.split("<section")[0]
+
+
 class TestDateFromMade(unittest.TestCase):
     def test_date_comes_from_made_not_the_clock(self):
         # calm's made is 2026-12-24T09:10, a Thursday, whatever today is.
@@ -32,7 +38,7 @@ class TestDateFromMade(unittest.TestCase):
         del data["made"]
         code, page, err = run(data)
         self.assertEqual(code, 0, err)
-        self.assertIsNone(DATE_LINE.search(page.text),
+        self.assertIsNone(DATE_LINE.search(head_of(page)),
                           "a date appeared with no 'made' in the data")
 
     def test_no_date_when_made_cannot_be_read(self):
@@ -41,7 +47,18 @@ class TestDateFromMade(unittest.TestCase):
             data["made"] = made
             code, page, err = run(data)
             self.assertEqual(code, 0, err)
-            self.assertIsNone(DATE_LINE.search(page.text), repr(made))
+            self.assertIsNone(DATE_LINE.search(head_of(page)), repr(made))
+
+    def test_a_date_like_waiting_title_is_not_the_date_line(self):
+        data = example("calm")
+        del data["made"]
+        data["waiting"] = [{"title": "Thursday, December 24, 2026", "from": None,
+                            "added": None, "link": None}]
+        code, page, err = run(data)
+        self.assertEqual(code, 0, err)
+        self.assertIn("Thursday, December 24, 2026", page.text)
+        self.assertIsNone(DATE_LINE.search(head_of(page)),
+                          "the title was counted as the date line")
 
     def test_date_line_sits_before_the_status_section(self):
         _, page, _ = run(example("calm"))
