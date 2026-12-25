@@ -148,10 +148,7 @@ def same_place(link, chat):
     try:
         one, two = urlsplit(link), urlsplit(chat)
         def port(part):
-            try:
-                number = part.port
-            except ValueError:
-                number = None
+            number = part.port   # a malformed port raises ValueError, caught below
             if number is None:
                 number = 443 if part.scheme.lower() == "https" else (80 if part.scheme.lower() == "http" else None)
             return number
@@ -160,6 +157,12 @@ def same_place(link, chat):
                 and port(one) == port(two))
     except (ValueError, TypeError):
         return False
+
+
+def approval_link(link, data):
+    """True when the address matches the approval field (recognition only)."""
+    approval = data.get("approval")
+    return bool(isinstance(approval, str) and approval) and same_place(link, approval)
 
 
 def link_mark(link, data):
@@ -171,8 +174,7 @@ def link_mark(link, data):
     """
     if link.startswith("obsidian://"):
         return "Obsidian"
-    approval = data.get("approval")
-    if isinstance(approval, str) and approval and same_place(link, approval):
+    if approval_link(link, data):
         return "approval"
     chat = data.get("chat")
     if isinstance(chat, str) and chat and same_place(link, chat):
@@ -389,7 +391,8 @@ def render_digest(data, state):
                 text = "(no text)"
             shown = esc(text)
             link = item.get("link")
-            if safe_link(link) and not (chat and same_place(link, chat) and not show_chat_link):
+            hidden_chat = chat and same_place(link, chat) and not show_chat_link
+            if safe_link(link) and not (hidden_chat and not approval_link(link, data)):
                 shown = marked_link(link, esc(text), data)
             line = "<li>%s" % shown
             agent = item.get("agent")

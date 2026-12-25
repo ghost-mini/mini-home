@@ -230,6 +230,23 @@ class LinkMarks(unittest.TestCase):
             if href in data_hrefs:
                 self.assertIn(after, MARKS, href)
 
+    def test_approval_link_survives_when_chat_is_down(self):
+        # Approval matches chat's address and the chat app is not allowed,
+        # so the digest link is an approval link: it stays tappable, marked approval.
+        data = base(approval=CHAT)
+        for part in data["parts"]:
+            if part["name"] == "Local models":
+                part["ok"] = False
+        _, _, page = run(data)
+        self.assertEqual(self.mark_after(page, CHAT + "/c/m1"), "approval")
+
+    def test_broken_port_is_not_the_default_port(self):
+        # A typo'd port is not the same place as the chat app, so no chat mark.
+        data = base()
+        data["digest"]["needs"][0]["link"] = "https://chat.example.com:abc/x"
+        _, _, page = run(data)
+        self.assertEqual(self.mark_after(page, "https://chat.example.com:abc/x"), "web")
+
 
 if __name__ == "__main__":
     unittest.main()
