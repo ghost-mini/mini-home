@@ -49,7 +49,13 @@ header { display:flex; justify-content:space-between; align-items:baseline;
          padding-bottom:.5rem; margin-bottom:1rem; }
 header a { color:var(--muted); }
 a, summary { color:var(--fg); text-decoration-color:var(--muted); }
-a { display:inline; padding-block:.6rem; }   /* in text flow, so the mark follows it; ~44px tall */
+a { display:inline; padding-block:.6rem; }
+/* Tappable rows: the title link fills its row up to the mark, 44px tall at
+   least; the mark sits right after it, outside the link. Reload and the
+   footer link get the same height. */
+.row { display:flex; align-items:center; }
+.row a { display:flex; align-items:center; flex-grow:1; min-height:44px; }  /* fill the row up to the mark */
+header a, footer a { display:flex; align-items:center; min-height:44px; }
 summary { display:flex; align-items:center; min-height:44px; }
 h1 { font-size:1.2rem; margin:0; }
 h2 { font-size:.85rem; text-transform:uppercase; letter-spacing:.06em;
@@ -61,7 +67,8 @@ li { padding:.45rem 0; border-bottom:1px solid var(--line); }
 li:last-child { border-bottom:none; }
 .note { color:var(--warn); font-size:.9rem; }
 .meta { color:var(--muted); font-size:.85rem; }
-.appmark { color:var(--muted); font-size:.85rem; margin-left:.45rem; font-weight:400; }
+.appmark { color:var(--muted); font-size:.85rem; margin-left:.45rem; font-weight:400;
+           flex-shrink:0; }   /* never squeezed in the tappable row */
 .stale { color:var(--muted); }
 .dot { color:var(--good); }
 .mark-bad { color:var(--bad); font-weight:600; }
@@ -186,6 +193,11 @@ def marked_link(link, shown_text, data):
     """A tappable link with its quiet mark after it, outside the link text."""
     return '<a href="%s">%s</a><span class="appmark">%s</span>' % (
         esc(link), shown_text, link_mark(link, data))
+
+
+def tappable_row(markup):
+    """A link on its own row, so the whole row up to the mark is tappable."""
+    return '<div class="row">%s</div>' % markup
 
 
 def chat_allowed(data):
@@ -313,14 +325,17 @@ def render_waiting(data, state):
         if not isinstance(note, dict):
             return '<li><span class="meta">(couldn\'t read)</span></li>'
         title = note.get("title")
+        row = False
         if isinstance(title, str) and title.strip():
             shown = esc(title)
             if safe_link(note.get("link")):
                 shown = marked_link(note["link"], shown, data)
+                row = True
         else:
             shown = '<span class="meta">(no title)</span>'
             if safe_link(note.get("link")):
                 shown = marked_link(note["link"], shown, data)
+                row = True
         meta = []
         writer = note.get("from")
         if isinstance(writer, str) and writer.strip():
@@ -328,7 +343,7 @@ def render_waiting(data, state):
         age = age_of(note)
         if age:
             meta.append(esc(age))
-        line = "<li>%s" % shown
+        line = "<li>%s" % (tappable_row(shown) if row else shown)
         if meta:
             line += '<div class="meta">%s</div>' % " &middot; ".join(meta)
         return line + "</li>"
@@ -392,9 +407,11 @@ def render_digest(data, state):
             shown = esc(text)
             link = item.get("link")
             hidden_chat = chat and same_place(link, chat) and not show_chat_link
+            row = False
             if safe_link(link) and not (hidden_chat and not approval_link(link, data)):
                 shown = marked_link(link, esc(text), data)
-            line = "<li>%s" % shown
+                row = True
+            line = "<li>%s" % (tappable_row(shown) if row else shown)
             agent = item.get("agent")
             if isinstance(agent, str) and agent.strip():
                 line += '<div class="meta">%s</div>' % esc(agent)
@@ -403,11 +420,11 @@ def render_digest(data, state):
     return bits
 
 
-def fmt_today():
-    """Today's date as the computer sees it when the page is built, like
-    'Thursday, December 24, 2026'. Computed at runtime, never hardcoded."""
-    today = datetime.now()
-    return "%s, %s %d, %d" % (today.strftime("%A"), today.strftime("%B"), today.day, today.year)
+def fmt_today(moment):
+    """'Thursday, December 24, 2026', from the facts' own moment, never
+    from the computer's clock."""
+    return "%s, %s %d, %d" % (moment.strftime("%A"), moment.strftime("%B"),
+                              moment.day, moment.year)
 
 
 def page_html(data, states):
@@ -415,9 +432,10 @@ def page_html(data, states):
     made = parse_time(data.get("made"))
     header = "<span>%s</span>" % esc(fmt_when(made)) if made else "<span>Couldn't check the time</span>"
     header += ' <a href="/">Reload</a>'
-    body = [
-        "<header>%s</header>" % header,
-        '<p class="meta">%s</p>' % esc(fmt_today()),
+    body = ["<header>%s</header>" % header]
+    if made:   # the date comes from the facts; no date at all when made is unreadable
+        body.append('<p class="meta">%s</p>' % esc(fmt_today(made)))
+    body += [
         '<section id="status" data-state="%s"><h2>Status</h2>%s</section>'
         % (status, "".join(render_status(data, status))),
         '<section id="waiting" data-state="%s"><h2>Waiting for you</h2>%s</section>'
