@@ -66,7 +66,8 @@ li { padding:.45rem 0; border-bottom:1px solid var(--line); }
 li:last-child { border-bottom:none; }
 .note { color:var(--warn); font-size:.9rem; }
 .meta { color:var(--muted); font-size:.85rem; }
-.appmark { color:var(--muted); font-size:.85rem; margin-left:.45rem; font-weight:400; }
+.appmark { color:var(--muted); font-size:.85rem; margin-left:.45rem; font-weight:400;
+           flex-shrink:0; }   /* never squeezed in the tappable row */
 .stale { color:var(--muted); }
 .dot { color:var(--good); }
 .mark-bad { color:var(--bad); font-weight:600; }
