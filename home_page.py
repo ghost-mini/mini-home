@@ -624,9 +624,13 @@ def render_week(data, state):
             % (n, "" if n == 1 else "s")]
     for key, entry in sorted(groups.items(), key=lambda kv: (1 if kv[0] is None else 0,)):
         heading = esc(entry[0]) if entry[0] else "(no agent)"
+        items = sorted(entry[1], key=item_order)
+        shown, rest = items[:5], items[5:]
         bits.append("<h3>%s</h3><ul>%s</ul>"
-                    % (heading, "".join(item_line(i)
-                                        for i in sorted(entry[1], key=item_order))))
+                    % (heading, "".join(item_line(i) for i in shown)))
+        if rest:   # a busy agent doesn't take over the page
+            bits.append("<details><summary>and %d more</summary><ul>%s</ul></details>"
+                        % (len(rest), "".join(item_line(i) for i in rest)))
     bits.append("</details>")
     return bits
 
