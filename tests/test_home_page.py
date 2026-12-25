@@ -192,7 +192,8 @@ class TestPage(unittest.TestCase):
         _, page, _ = run(example("calm"))         # calm has only "done"
         self.assertIn("Done", page.text)
         self.assertNotIn("Needs", page.text)
-        self.assertIn("Running", run(example("busy"))[1].text)
+        _, busy, _ = run(example("busy"))
+        self.assertIn("<h3>Running</h3>", busy.html)
 
     def test_digest_quiet_over_24h_but_not_warning(self):
         fresh = self.calm()
