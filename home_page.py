@@ -48,8 +48,10 @@ header { display:flex; justify-content:space-between; align-items:baseline;
          gap:1rem; color:var(--muted); font-size:.9rem; border-bottom:1px solid var(--line);
          padding-bottom:.5rem; margin-bottom:1rem; }
 header a { color:var(--muted); }
-a, summary { display:flex; align-items:center; min-height:44px;
+a, summary { align-items:center; min-height:44px;
              color:var(--fg); text-decoration-color:var(--muted); }
+a { display:inline-flex; }
+summary { display:flex; }
 h1 { font-size:1.2rem; margin:0; }
 h2 { font-size:.85rem; text-transform:uppercase; letter-spacing:.06em;
      color:var(--muted); margin:1.6rem 0 .4rem; }
@@ -60,6 +62,7 @@ li { padding:.45rem 0; border-bottom:1px solid var(--line); }
 li:last-child { border-bottom:none; }
 .note { color:var(--warn); font-size:.9rem; }
 .meta { color:var(--muted); font-size:.85rem; }
+.appmark { color:var(--muted); font-size:.85rem; margin-left:.45rem; font-weight:400; }
 .stale { color:var(--muted); }
 .dot { color:var(--good); }
 .mark-bad { color:var(--bad); font-weight:600; }
@@ -158,6 +161,30 @@ def same_place(link, chat):
                 and port(one) == port(two))
     except (ValueError, TypeError):
         return False
+
+
+def link_mark(link, data):
+    """The quiet word naming the app a link opens, from scheme, host and port only.
+
+    Path and query are ignored. The approval address is recognition only: it never
+    builds or changes a link, and when it matches the same address as chat, the
+    approval word wins.
+    """
+    if link.startswith("obsidian://"):
+        return "Obsidian"
+    approval = data.get("approval")
+    if isinstance(approval, str) and approval and same_place(link, approval):
+        return "approval"
+    chat = data.get("chat")
+    if isinstance(chat, str) and chat and same_place(link, chat):
+        return "chat"
+    return "web"
+
+
+def marked_link(link, shown_text, data):
+    """A tappable link with its quiet mark after it, outside the link text."""
+    return '<a href="%s">%s</a><span class="appmark">%s</span>' % (
+        esc(link), shown_text, link_mark(link, data))
 
 
 def chat_allowed(data):
@@ -288,11 +315,11 @@ def render_waiting(data, state):
         if isinstance(title, str) and title.strip():
             shown = esc(title)
             if safe_link(note.get("link")):
-                shown = '<a href="%s">%s</a>' % (esc(note["link"]), shown)
+                shown = marked_link(note["link"], shown, data)
         else:
             shown = '<span class="meta">(no title)</span>'
             if safe_link(note.get("link")):
-                shown = '<a href="%s">%s</a>' % (esc(note["link"]), shown)
+                shown = marked_link(note["link"], shown, data)
         meta = []
         writer = note.get("from")
         if isinstance(writer, str) and writer.strip():
@@ -364,7 +391,7 @@ def render_digest(data, state):
             shown = esc(text)
             link = item.get("link")
             if safe_link(link) and not (chat and same_place(link, chat) and not show_chat_link):
-                shown = '<a href="%s">%s</a>' % (esc(link), esc(text))
+                shown = marked_link(link, esc(text), data)
             line = "<li>%s" % shown
             agent = item.get("agent")
             if isinstance(agent, str) and agent.strip():
