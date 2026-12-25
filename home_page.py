@@ -431,7 +431,7 @@ def page_html(data, states):
         % (status, "".join(render_status(data, status))),
         '<section id="waiting" data-state="%s"><h2>Waiting for you</h2>%s</section>'
         % (wstate, "".join(render_waiting(data, wstate))),
-        '<section id="digest" data-state="%s"><h2>Latest digest</h2>%s</section>'
+        '<section id="digest" data-state="%s"><h2>Running when posted</h2>%s</section>'
         % (dstate, "".join(render_digest(data, dstate))),
     ]
     chat = data.get("chat")
