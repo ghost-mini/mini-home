@@ -275,7 +275,7 @@ def summary_text(data, states):
     if not parts:
         frag = "Couldn't check the parts."
     elif status == "ok":
-        frag = "All %d parts running" % len(parts)
+        frag = "All %d part%s running" % (len(parts), "" if len(parts) == 1 else "s")
     else:
         frag = status_frag(parts)
 
@@ -346,8 +346,8 @@ def render_status(data, state):
         dots = "".join('<li><span class="dot">&#9679;</span>&nbsp;%s</li>' % esc(part_name(part) or "(unnamed part)")
                        for part in parts if isinstance(part, dict))
         bits.append('<details><summary class="calm"><span class="tick">&#10003;</span>'
-                    'All %d parts running</summary><ul>%s</ul></details>'
-                    % (len(parts), dots))
+                    'All %d part%s running</summary><ul>%s</ul></details>'
+                    % (len(parts), "" if len(parts) == 1 else "s", dots))
     else:
         if not parts:
             bits.append('<p>Couldn\'t check the parts.</p>')
@@ -456,23 +456,29 @@ def render_waiting(data, state):
     for note in waiting:
         writer = note.get("from") if isinstance(note, dict) else None
         if not (isinstance(writer, str) and writer.strip()):
-            writer = None
+            key = None
         else:
-            # The same agent written with stray space or another Unicode form
-            # is one writer: names are compared after stripping and NFC.
-            writer = unicodedata.normalize("NFC", writer.strip())
-        groups.setdefault(writer, []).append(note)
+            # The same agent written with another Unicode form, stray space
+            # inside the name or another case is one writer: names are
+            # compared after stripping, one space between words, NFC and
+            # casefold; the heading shows the first spelling as written.
+            text = unicodedata.normalize("NFC", writer.strip())
+            shown_name = " ".join(text.split())
+            key = shown_name.casefold()
+        entry = groups.setdefault(key, [shown_name if key else None, []])
+        entry[1].append(note)
 
     def group_order(item):
-        writer, notes = item
-        return (min(order(n) for n in notes), 0 if writer else 1)
+        key, entry = item
+        return (min(order(n) for n in entry[1]), 0 if key else 1)
 
     bits = ['<details><summary class="calm">%d note%s waiting for your review.</summary>'
             % (len(waiting), "" if len(waiting) == 1 else "s")]
-    for writer, notes in sorted(groups.items(), key=group_order):
+    for key, entry in sorted(groups.items(), key=group_order):
+        writer = entry[0]
         heading = esc(writer) if writer else "(no writer)"
         bits.append("<h3>%s</h3><ul>%s</ul>"
-                    % (heading, "".join(note_line(n) for n in sorted(notes, key=order))))
+                    % (heading, "".join(note_line(n) for n in sorted(entry[1], key=order))))
     bits.append("</details>")
     return bits
 
@@ -526,7 +532,8 @@ def render_digest(data, state):
                 line += '<div class="meta">%s</div>' % esc(agent)
             rows.append(line + "</li>")
         if key == "needs":
-            bits.append("<h3>%s</h3><ul>%s</ul>" % (label, "".join(rows)))
+            if rows:   # every item unreadable is no list to show, not an empty heading
+                bits.append("<h3>%s</h3><ul>%s</ul>" % (label, "".join(rows)))
         elif rows:   # Done and Running fold to their count; Needs you stays open.
             # The count is the rows actually shown, never the raw list length.
             bits.append('<details><summary>%s (%d)</summary><ul>%s</ul></details>'

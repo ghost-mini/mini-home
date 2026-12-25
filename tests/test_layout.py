@@ -58,6 +58,25 @@ class TestSummaryLine(unittest.TestCase):
         _, page, _ = run(data)                  # added Dec 13 → 10 days
         self.assertIn("12 notes waiting, the oldest for 10 days", page.text)
 
+    def test_summary_drops_the_age_under_a_minute_or_in_the_future(self):
+        data = example("busy")                 # made 18:42:00
+        data["waiting"] = [dict(data["waiting"][0], added="2026-12-24T18:41:30-08:00")]
+        _, page, _ = run(data)                  # 30 seconds: under a minute
+        self.assertIn("1 note waiting", page.text)
+        self.assertNotIn("oldest for", page.text)
+        data = example("busy")
+        data["waiting"] = [dict(data["waiting"][0], added="2026-12-24T18:43:00-08:00")]
+        _, page, _ = run(data)                  # dated after made: no age
+        self.assertIn("1 note waiting", page.text)
+        self.assertNotIn("oldest for", page.text)
+
+    def test_a_single_part_is_singular(self):
+        data = example("calm")
+        data["parts"] = [{"name": "Gateway", "ok": True, "detail": ""}]
+        _, page, _ = run(data)
+        self.assertIn("All 1 part running", page.text)
+        self.assertNotIn("1 parts", page.text)   # neither the summary line nor the fold
+
     def test_summary_drops_the_age_when_it_cannot_be_counted(self):
         data = example("busy")
         data["made"] = "garbage"                # no collection time
@@ -152,6 +171,24 @@ class TestWaitingLayout(unittest.TestCase):
         for title in ("Padded", "Plain", "Accented NFD", "Accented NFC"):
             self.assertIn(title, page.text)
 
+    def test_case_and_space_inside_the_name_are_one_writer(self):
+        # "however it's written": case and stray space inside the name must
+        # not split a writer; the heading shows the first spelling, with the
+        # stray space made plain.
+        data = example("calm")
+        data["waiting"] = [
+            {"title": "A", "from": "scout", "added": "2026-12-24T08:00:00-08:00", "link": None},
+            {"title": "B", "from": "SCOUT", "added": "2026-12-24T08:01:00-08:00", "link": None},
+            {"title": "C", "from": "Jane\u00a0Doe", "added": "2026-12-24T08:02:00-08:00", "link": None},
+            {"title": "D", "from": "Jane  Doe", "added": "2026-12-24T08:03:00-08:00", "link": None},
+            {"title": "E", "from": "Jane Doe", "added": "2026-12-24T08:04:00-08:00", "link": None},
+        ]
+        _, page, _ = run(data)
+        section = page.html.split('id="waiting"')[1].split("</section>")[0]
+        self.assertEqual(section.count("<h3>"), 2)
+        self.assertIn("<h3>scout</h3>", section)
+        self.assertIn("<h3>Jane Doe</h3>", section)   # NBSP shown as a plain space
+
 
 class TestDigestFolding(unittest.TestCase):
     def test_needs_you_stays_open_while_done_and_running_fold(self):
@@ -174,6 +211,14 @@ class TestDigestFolding(unittest.TestCase):
         section = page.html.split('id="digest"')[1].split("</section>")[0]
         self.assertIn("Done (1)", section)
         self.assertNotIn("Running when posted", section)   # nothing readable to show
+
+    def test_needs_with_only_unreadable_items_shows_no_heading(self):
+        data = example("calm")
+        data["digest"]["needs"] = [None, "junk", 42]
+        _, page, _ = run(data)
+        section = page.html.split('id="digest"')[1].split("</section>")[0]
+        self.assertNotIn("Needs you", section)   # no empty heading over nothing
+        self.assertIn("Thu 8:45 AM", page.text)  # the digest itself still shows
 
 
 if __name__ == "__main__":
