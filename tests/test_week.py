@@ -69,6 +69,15 @@ class TestWeekStates(unittest.TestCase):
             self.assertIn("Couldn't check this week", page.text, week)
             self.assertNotIn("Nothing finished", page.text, week)
 
+    def test_fallback_couldnt_check_line_is_quiet_styled(self):
+        # done missing, null or junk with a real empty unchecked list: the
+        # fallback line carries the same quiet styling as the other paths.
+        for week in ({"unchecked": []}, {"unchecked": [], "done": None},
+                     {"unchecked": [], "done": "junk"}):
+            _, page, _ = run(with_week(**week))
+            self.assertIn('<p class="quiet">Couldn\'t check this week</p>',
+                          page.html, week)
+
     def test_items_that_cannot_be_shown_are_couldnt_check(self):
         _, page, _ = run(with_week(done=["not an item", None, 7], unchecked=[]))
         self.assertIn('data-state="unknown"', page.html)

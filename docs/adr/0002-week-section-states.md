@@ -1,7 +1,7 @@
 # 2. The week section states by what can be shown, never by what's missing
 
 Date: 2026-12-25
-Status: accepted (decisions from issue #16, with Parker's addition in the issue #17 comment)
+Status: accepted (decisions from issue #16, with Parker's addition in the issue #16 comment)
 
 ## Context
 
@@ -26,7 +26,7 @@ where nothing can be shown must not read as a quiet week.
    missing or null; items came in but none can be shown; or the sources
    aren't settled. The page says "Couldn't check this week".
 
-Parker's addition in issue #17: if `done` is missing or null, or it has
+Parker's addition in issue #16: if `done` is missing or null, or it has
 items but none of them can be shown, the section is `unknown` and says
 "Couldn't check this week".
 

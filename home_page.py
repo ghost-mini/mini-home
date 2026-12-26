@@ -609,7 +609,8 @@ def render_week(data, state):
     if not (isinstance(done, list) and any(isinstance(item, dict) for item in done)):
         names = week_unchecked(week) if isinstance(week, dict) else None
         quiet = quiet_line(names)
-        return [quiet or "<p>Couldn't check this week</p>"]
+        # Same muted styling as the other "Couldn't check this week" lines.
+        return [quiet or '<p class="quiet">Couldn\'t check this week</p>']
 
     made = parse_time(data.get("made"))
 

@@ -25,9 +25,9 @@ Identified by a tappable link's scheme, host and port only, compared case-insens
 
 | State | When | What it says |
 | --- | --- | --- |
-| **shown** | at least one finished item can be shown | folded to the count line |
+| **shown** | at least one finished item can be shown and every source answered | folded to the count line |
 | **none** | every source answered and nothing was finished | "Nothing finished in the last 7 days" |
-| **unknown** | `week` is missing or can't be read; or the page can't say what finished | "Couldn't check this week" |
+| **unknown** | `week` is missing or can't be read; a source didn't answer or can't be named; or the page can't say what finished | "Couldn't check this week" |
 
 A missing `done` never reads as "nothing finished"; only a real empty list with every source answered says `none`.
 
