@@ -587,13 +587,20 @@ def week_unchecked(week):
     return names
 
 
-def quiet_line(names):
+def quiet_line(names, partial=False):
     """The quiet, always-visible line about sources that didn't answer.
     None when every source answered; "Couldn't check this week" when the
-    page can't name a source; otherwise the sources as written."""
+    page can't name a source. When finished things are listed (partial),
+    the line says they may be missing instead of "Couldn't check this
+    week", joining the names with "and"."""
     if names is not None and not names:
         return None                       # every source answered
     if names:
+        if partial:
+            joined = (names[0] if len(names) == 1 else
+                      ", ".join(names[:-1]) + " and " + names[-1])
+            return ('<p class="quiet">%s didn\'t answer, so some things '
+                    "may be missing</p>" % esc(joined))
         return ('<p class="quiet">Couldn\'t check this week &mdash; %s '
                 "didn't answer</p>" % esc(", ".join(names)))
     return '<p class="quiet">Couldn\'t check this week</p>'
@@ -668,7 +675,9 @@ def render_week(data, state):
     n = sum(len(entry[1]) for entry in groups.values())
     # the count is the items that can be shown, never the raw list length
     bits = []
-    quiet = quiet_line(week_unchecked(data.get("week")))
+    # Sources that didn't answer: when finished things are listed, the line
+    # says they may be missing rather than "Couldn't check this week".
+    quiet = quiet_line(week_unchecked(data.get("week")), partial=True)
     if quiet:
         bits.append(quiet)
     bits.append('<details><summary>%d thing%s finished</summary>'
@@ -709,7 +718,7 @@ def page_html(data, states):
         % (wstate, "".join(render_waiting(data, wstate))),
         '<section id="digest" data-state="%s"><h2>Latest digest</h2>%s</section>'
         % (dstate, "".join(render_digest(data, dstate))),
-        '<section id="week" data-state="%s">%s</section>'
+        '<section id="week" data-state="%s"><h2>This week</h2>%s</section>'
         % (week_state(data), "".join(render_week(data, week_state(data)))),
     ]
     chat = data.get("chat")
