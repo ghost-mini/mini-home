@@ -207,6 +207,19 @@ def tappable_row(markup):
     return '<div class="row">%s</div>' % markup
 
 
+def item_link_body(shown_text, link, data, show_chat_link):
+    """The shown markup for a list item: a tappable marked link when the
+    data link is safe, and not hidden as a chat-app link while the chat
+    link is hidden (approval links stay tappable then). Otherwise the text
+    is plain. Returns (markup, tappable)."""
+    chat = data.get("chat") if safe_link(data.get("chat")) else None
+    hidden = bool(chat and safe_link(link) and same_place(link, chat)
+                  and not show_chat_link and not approval_link(link, data))
+    if safe_link(link) and not hidden:
+        return marked_link(link, shown_text, data), True
+    return shown_text, False
+
+
 def chat_allowed(data):
     """The chat link needs Chat app, Gateway and Local models all present and fine."""
     parts = data.get("parts")
@@ -509,7 +522,6 @@ def render_digest(data, state):
         bits.append('<p>Couldn\'t check when the digest was posted.</p>')
 
     show_chat_link = chat_allowed(data) and safe_link(data.get("chat"))
-    chat = data.get("chat") if safe_link(data.get("chat")) else None
     for key, label in (("needs", "Needs you"), ("done", "Done"), ("running", "Running when posted")):
         items = digest.get(key)
         if not isinstance(items, list) or not items:
@@ -521,13 +533,7 @@ def render_digest(data, state):
             text = item.get("text")
             if not (isinstance(text, str) and text.strip()):
                 text = "(no text)"
-            shown = esc(text)
-            link = item.get("link")
-            hidden_chat = chat and same_place(link, chat) and not show_chat_link
-            row = False
-            if safe_link(link) and not (hidden_chat and not approval_link(link, data)):
-                shown = marked_link(link, esc(text), data)
-                row = True
+            shown, row = item_link_body(esc(text), item.get("link"), data, show_chat_link)
             line = "<li>%s" % (tappable_row(shown) if row else shown)
             agent = item.get("agent")
             if isinstance(agent, str) and agent.strip():
@@ -616,13 +622,19 @@ def render_week(data, state):
             return None
         return age_word(span(at, made))
 
+    show_chat_link = chat_allowed(data) and safe_link(data.get("chat"))
+
     def item_line(item):
         text = item.get("text")
         if isinstance(text, str) and text.strip():
             body = esc(text)
         else:
             body = '<span class="meta">(no text)</span>'
-        line = "<li>%s" % body
+        # Links work like the rest of the page: same marks, same tap area,
+        # same safety rules, and plain text when the chat link is hidden
+        # and the item points at the chat app.
+        body, row = item_link_body(body, item.get("link"), data, show_chat_link)
+        line = "<li>%s" % (tappable_row(body) if row else body)
         age = item_age(item)
         if age:
             line += '<div class="meta">%s</div>' % esc(age)
