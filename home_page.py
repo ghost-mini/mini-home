@@ -75,6 +75,8 @@ li.old { border-left:2px solid var(--warn); padding-left:.6rem; }
 .appmark { color:var(--muted); font-size:.85rem; margin-left:.45rem; font-weight:400;
            flex-shrink:0; }   /* never squeezed in the tappable row */
 .stale { color:var(--muted); }
+/* The quiet line about sources that didn't answer: muted, nothing loud. */
+.quiet { color:var(--muted); }
 .dot { color:var(--good); }
 .mark-bad { color:var(--bad); font-weight:600; }
 .mark-unknown { color:var(--warn); font-weight:600; }
@@ -545,8 +547,10 @@ def week_state(data):
     """The week section's state: shown, none or unknown.
 
     Missing is never "nothing": unknown unless the week came in whole —
-    every source answered and `done` a real empty list is the only path
-    to none; any finished item that can be shown is shown.
+    every source answered (`unchecked` a real empty list) and `done` a real
+    empty list is the only path to none; any finished item that can be shown
+    is shown, but the page errs toward "couldn't check everything", so any
+    source unchecked or unknown makes the state unknown too.
     """
     week = data.get("week")
     if not isinstance(week, dict):
@@ -554,22 +558,52 @@ def week_state(data):
     done = week.get("done")
     if not isinstance(done, list):
         return "unknown"        # a missing or null done never means "nothing finished"
+    unchecked = week.get("unchecked")
+    answered = isinstance(unchecked, list) and not unchecked
     if not done:
         # A real empty list says "nothing finished" only when every source answered.
-        unchecked = week.get("unchecked")
-        if isinstance(unchecked, list) and not unchecked:
-            return "none"
-        return "unknown"
+        return "none" if answered else "unknown"
     if any(isinstance(item, dict) for item in done):
-        return "shown"
+        return "shown" if answered else "unknown"
     return "unknown"            # items came in but none of them can be shown
+
+
+def week_unchecked(week):
+    """The sources listed as not answered, as written; [] when the list is
+    empty, None when the page can't tell which sources answered."""
+    unchecked = week.get("unchecked")
+    if not isinstance(unchecked, list):
+        return None
+    names = [s for s in unchecked if isinstance(s, str) and s.strip()]
+    if unchecked and not names:
+        # A list with nothing nameable in it: we can't name a source.
+        return None
+    return names
+
+
+def quiet_line(names):
+    """The quiet, always-visible line about sources that didn't answer.
+    None when every source answered; "Couldn't check this week" when the
+    page can't name a source; otherwise the sources as written."""
+    if names is not None and not names:
+        return None                       # every source answered
+    if names:
+        return ('<p class="quiet">Couldn\'t check this week &mdash; %s '
+                "didn't answer</p>" % esc(", ".join(names)))
+    return '<p class="quiet">Couldn\'t check this week</p>'
 
 
 def render_week(data, state):
     if state == "none":
         return ["<p>Nothing finished in the last 7 days</p>"]
-    if state != "shown":
-        return ["<p>Couldn't check this week</p>"]
+    # Anything that can be shown is shown, even when a source didn't answer;
+    # only when nothing can be shown does one line say it.
+    week = data.get("week")
+    done = week.get("done") if isinstance(week, dict) else None
+    if not (isinstance(done, list) and any(isinstance(item, dict) for item in done)):
+        names = week_unchecked(week) if isinstance(week, dict) else None
+        quiet = quiet_line(names)
+        return [quiet or "<p>Couldn't check this week</p>"]
 
     made = parse_time(data.get("made"))
 
@@ -620,8 +654,12 @@ def render_week(data, state):
 
     n = sum(len(entry[1]) for entry in groups.values())
     # the count is the items that can be shown, never the raw list length
-    bits = ['<details><summary>%d thing%s finished</summary>'
-            % (n, "" if n == 1 else "s")]
+    bits = []
+    quiet = quiet_line(week_unchecked(data.get("week")))
+    if quiet:
+        bits.append(quiet)
+    bits.append('<details><summary>%d thing%s finished</summary>'
+                % (n, "" if n == 1 else "s"))
     for key, entry in sorted(groups.items(), key=lambda kv: (1 if kv[0] is None else 0,)):
         heading = esc(entry[0]) if entry[0] else "(no agent)"
         items = sorted(entry[1], key=item_order)
