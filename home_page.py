@@ -153,8 +153,13 @@ def age_word(delta):
 
 
 def safe_link(value):
-    """Only links that are in the data and start with https:// or obsidian:// are links."""
-    return isinstance(value, str) and (value.startswith("https://") or value.startswith("obsidian://"))
+    """Only links that are in the data and start with https:// or obsidian://
+    are links. Schemes are written in capitals as often as not, so the
+    prefix is matched case-insensitively, the way the app marks are."""
+    if not isinstance(value, str):
+        return False
+    low = value.lower()
+    return low.startswith("https://") or low.startswith("obsidian://")
 
 
 def same_place(link, chat):
@@ -186,7 +191,7 @@ def link_mark(link, data):
     builds or changes a link, and when it matches the same address as chat, the
     approval word wins.
     """
-    if link.startswith("obsidian://"):
+    if link.lower().startswith("obsidian://"):
         return "Obsidian"
     if approval_link(link, data):
         return "approval"
@@ -580,7 +585,15 @@ def week_unchecked(week):
     unchecked = week.get("unchecked")
     if not isinstance(unchecked, list):
         return None
-    names = [s for s in unchecked if isinstance(s, str) and s.strip()]
+    # Names are stripped and de-duplicated (case-insensitively), keeping the
+    # first spelling: " Squad " and "Squad" are one source, not two.
+    names, seen = [], set()
+    for s in unchecked:
+        if isinstance(s, str) and s.strip():
+            name = s.strip()
+            if name.casefold() not in seen:
+                seen.add(name.casefold())
+                names.append(name)
     if unchecked and not names:
         # A list with nothing nameable in it: we can't name a source.
         return None

@@ -32,5 +32,23 @@ class TestWeekDocs(unittest.TestCase):
         self.assertIn("didn't answer", rows["**unknown**"])
 
 
+    def test_glossary_no_agent_covers_every_unnamable_agent(self):
+        # The code groups a week item under "(no agent)" when its agent is
+        # missing, null, empty, whitespace-only or not a string; the glossary
+        # must say the same.
+        glossary = read("GLOSSARY.md")
+        section = glossary.split("## (no agent)")[1].split("\n## ")[0]
+        self.assertIn("empty", section)
+        self.assertIn("whitespace", section)
+        self.assertIn("not text", section)
+
+    def test_adr_said_shown_needs_every_source_answered(self):
+        # Decision 1 in the ADR must match the code and the glossary:
+        # shown needs every source answered, not just a showable item.
+        adr = read("docs", "adr", "0002-week-section-states.md")
+        decision = " ".join(adr.split("1. **`shown`**")[1].split("2. **`none`**")[0].split())
+        self.assertIn("every source answered", decision)
+
+
 if __name__ == "__main__":
     unittest.main()

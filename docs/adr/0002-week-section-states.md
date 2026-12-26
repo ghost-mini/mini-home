@@ -15,7 +15,8 @@ where nothing can be shown must not read as a quiet week.
 `<section id="week">` carries one of three `data-state` values
 (issue #16, decision 1):
 
-1. **`shown`** — at least one finished item can be shown. The section folds
+1. **`shown`** — at least one finished item can be shown and every source
+   answered. The section folds
    to one count line, "1 thing finished" or "N things finished", where the
    count is the number of items that can be shown, never the raw list
    length (decision 8).

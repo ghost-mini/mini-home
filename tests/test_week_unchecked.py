@@ -150,5 +150,33 @@ class TestQuietLine(unittest.TestCase):
         self.assertNotIn("<b>Squad</b>", section)
 
 
+    def test_names_are_stripped_and_deduplicated(self):
+        # " Squad " and "Squad" are one source, and a name repeated three
+        # times is still named once, with its first spelling stripped.
+        _, page, _ = run(with_week(
+            done=[{"agent": "Scout", "text": "Fix the backup"}],
+            unchecked=[" Squad ", "Squad", "Squad"]))
+        section = week_section(page)
+        self.assertIn("Squad didn't answer, so some things may be missing",
+                      section)
+        self.assertEqual(section.count("Squad"), 1)
+
+    def test_case_variants_are_one_source(self):
+        _, page, _ = run(with_week(
+            done=[{"agent": "Scout", "text": "Fix the backup"}],
+            unchecked=["squad", "SQUAD"]))
+        section = week_section(page)
+        # one source, shown with its first spelling as written
+        self.assertIn("squad didn't answer, so some things may be missing",
+                      section)
+
+    def test_dedup_applies_to_the_old_wording_too(self):
+        _, page, _ = run(with_week(done=[],
+                                   unchecked=[" Squad ", "Squad"]))
+        section = week_section(page)
+        self.assertIn("Couldn't check this week &mdash; Squad didn't answer",
+                      section)
+
+
 if __name__ == "__main__":
     unittest.main()

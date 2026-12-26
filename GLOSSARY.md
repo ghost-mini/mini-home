@@ -29,7 +29,7 @@ Identified by a tappable link's scheme, host and port only, compared case-insens
 | **none** | every source answered and nothing was finished | "Nothing finished in the last 7 days" |
 | **unknown** | `week` is missing or can't be read; a source didn't answer or can't be named; or the page can't say what finished | "Couldn't check this week" |
 
-A missing `done` never reads as "nothing finished"; only a real empty list with every source answered says `none`.
+A missing `done` never reads as "nothing finished"; only a real empty list with every source answered says `none`. Sources that didn't answer are named stripped and de-duplicated case-insensitively, with the first spelling as written.
 
 ## count line
 
@@ -37,7 +37,7 @@ The week section's folded line: "1 thing finished" for a single item, "N things 
 
 ## (no agent)
 
-The group for week items whose `agent` is missing or null, always placed last, like "(no writer)" in the waiting notes.
+The group for week items whose `agent` is missing, null, empty, whitespace-only or not text, always placed last, like "(no writer)" in the waiting notes.
 
 ## recognition only
 
