@@ -75,6 +75,8 @@ li.old { border-left:2px solid var(--warn); padding-left:.6rem; }
 .appmark { color:var(--muted); font-size:.85rem; margin-left:.45rem; font-weight:400;
            flex-shrink:0; }   /* never squeezed in the tappable row */
 .stale { color:var(--muted); }
+/* The quiet line about sources that didn't answer: muted, nothing loud. */
+.quiet { color:var(--muted); }
 .dot { color:var(--good); }
 .mark-bad { color:var(--bad); font-weight:600; }
 .mark-unknown { color:var(--warn); font-weight:600; }
@@ -151,8 +153,13 @@ def age_word(delta):
 
 
 def safe_link(value):
-    """Only links that are in the data and start with https:// or obsidian:// are links."""
-    return isinstance(value, str) and (value.startswith("https://") or value.startswith("obsidian://"))
+    """Only links that are in the data and start with https:// or obsidian://
+    are links. Schemes are written in capitals as often as not, so the
+    prefix is matched case-insensitively, the way the app marks are."""
+    if not isinstance(value, str):
+        return False
+    low = value.lower()
+    return low.startswith("https://") or low.startswith("obsidian://")
 
 
 def same_place(link, chat):
@@ -184,7 +191,7 @@ def link_mark(link, data):
     builds or changes a link, and when it matches the same address as chat, the
     approval word wins.
     """
-    if link.startswith("obsidian://"):
+    if link.lower().startswith("obsidian://"):
         return "Obsidian"
     if approval_link(link, data):
         return "approval"
@@ -203,6 +210,19 @@ def marked_link(link, shown_text, data):
 def tappable_row(markup):
     """A link on its own row, so the whole row up to the mark is tappable."""
     return '<div class="row">%s</div>' % markup
+
+
+def item_link_body(shown_text, link, data, show_chat_link):
+    """The shown markup for a list item: a tappable marked link when the
+    data link is safe, and not hidden as a chat-app link while the chat
+    link is hidden (approval links stay tappable then). Otherwise the text
+    is plain. Returns (markup, tappable)."""
+    chat = data.get("chat") if safe_link(data.get("chat")) else None
+    hidden = bool(chat and safe_link(link) and same_place(link, chat)
+                  and not show_chat_link and not approval_link(link, data))
+    if safe_link(link) and not hidden:
+        return marked_link(link, shown_text, data), True
+    return shown_text, False
 
 
 def chat_allowed(data):
@@ -507,7 +527,6 @@ def render_digest(data, state):
         bits.append('<p>Couldn\'t check when the digest was posted.</p>')
 
     show_chat_link = chat_allowed(data) and safe_link(data.get("chat"))
-    chat = data.get("chat") if safe_link(data.get("chat")) else None
     for key, label in (("needs", "Needs you"), ("done", "Done"), ("running", "Running when posted")):
         items = digest.get(key)
         if not isinstance(items, list) or not items:
@@ -519,13 +538,7 @@ def render_digest(data, state):
             text = item.get("text")
             if not (isinstance(text, str) and text.strip()):
                 text = "(no text)"
-            shown = esc(text)
-            link = item.get("link")
-            hidden_chat = chat and same_place(link, chat) and not show_chat_link
-            row = False
-            if safe_link(link) and not (hidden_chat and not approval_link(link, data)):
-                shown = marked_link(link, esc(text), data)
-                row = True
+            shown, row = item_link_body(esc(text), item.get("link"), data, show_chat_link)
             line = "<li>%s" % (tappable_row(shown) if row else shown)
             agent = item.get("agent")
             if isinstance(agent, str) and agent.strip():
@@ -538,6 +551,160 @@ def render_digest(data, state):
             # The count is the rows actually shown, never the raw list length.
             bits.append('<details><summary>%s (%d)</summary><ul>%s</ul></details>'
                         % (label, len(rows), "".join(rows)))
+    return bits
+
+
+def week_state(data):
+    """The week section's state: shown, none or unknown.
+
+    Missing is never "nothing": unknown unless the week came in whole —
+    every source answered (`unchecked` a real empty list) and `done` a real
+    empty list is the only path to none; any finished item that can be shown
+    is shown, but the page errs toward "couldn't check everything", so any
+    source unchecked or unknown makes the state unknown too.
+    """
+    week = data.get("week")
+    if not isinstance(week, dict):
+        return "unknown"
+    done = week.get("done")
+    if not isinstance(done, list):
+        return "unknown"        # a missing or null done never means "nothing finished"
+    unchecked = week.get("unchecked")
+    answered = isinstance(unchecked, list) and not unchecked
+    if not done:
+        # A real empty list says "nothing finished" only when every source answered.
+        return "none" if answered else "unknown"
+    if any(isinstance(item, dict) for item in done):
+        return "shown" if answered else "unknown"
+    return "unknown"            # items came in but none of them can be shown
+
+
+def week_unchecked(week):
+    """The sources listed as not answered, as written; [] when the list is
+    empty, None when the page can't tell which sources answered."""
+    unchecked = week.get("unchecked")
+    if not isinstance(unchecked, list):
+        return None
+    # Names are stripped and de-duplicated (case-insensitively), keeping the
+    # first spelling: " Squad " and "Squad" are one source, not two.
+    names, seen = [], set()
+    for s in unchecked:
+        if isinstance(s, str) and s.strip():
+            name = s.strip()
+            if name.casefold() not in seen:
+                seen.add(name.casefold())
+                names.append(name)
+    if unchecked and not names:
+        # A list with nothing nameable in it: we can't name a source.
+        return None
+    return names
+
+
+def quiet_line(names, partial=False):
+    """The quiet, always-visible line about sources that didn't answer.
+    None when every source answered; "Couldn't check this week" when the
+    page can't name a source. When finished things are listed (partial),
+    the line says they may be missing instead of "Couldn't check this
+    week", joining the names with "and"."""
+    if names is not None and not names:
+        return None                       # every source answered
+    if names:
+        if partial:
+            joined = (names[0] if len(names) == 1 else
+                      ", ".join(names[:-1]) + " and " + names[-1])
+            return ('<p class="quiet">%s didn\'t answer, so some things '
+                    "may be missing</p>" % esc(joined))
+        return ('<p class="quiet">Couldn\'t check this week &mdash; %s '
+                "didn't answer</p>" % esc(", ".join(names)))
+    return '<p class="quiet">Couldn\'t check this week</p>'
+
+
+def render_week(data, state):
+    if state == "none":
+        return ["<p>Nothing finished in the last 7 days</p>"]
+    # Anything that can be shown is shown, even when a source didn't answer;
+    # only when nothing can be shown does one line say it.
+    week = data.get("week")
+    done = week.get("done") if isinstance(week, dict) else None
+    if not (isinstance(done, list) and any(isinstance(item, dict) for item in done)):
+        names = week_unchecked(week) if isinstance(week, dict) else None
+        quiet = quiet_line(names)
+        # Same muted styling as the other "Couldn't check this week" lines.
+        return [quiet or '<p class="quiet">Couldn\'t check this week</p>']
+
+    made = parse_time(data.get("made"))
+
+    def item_age(item):
+        """The item's age from its own time against the collection time,
+        parsed and worded like every other age on the page. None when either
+        time is missing or unreadable, so the item shows no time."""
+        at = parse_time(item.get("at"))
+        if not (made and at):
+            return None
+        return age_word(span(at, made))
+
+    show_chat_link = chat_allowed(data) and safe_link(data.get("chat"))
+
+    def item_line(item):
+        text = item.get("text")
+        if isinstance(text, str) and text.strip():
+            body = esc(text)
+        else:
+            body = '<span class="meta">(no text)</span>'
+        # Links work like the rest of the page: same marks, same tap area,
+        # same safety rules, and plain text when the chat link is hidden
+        # and the item points at the chat app.
+        body, row = item_link_body(body, item.get("link"), data, show_chat_link)
+        line = "<li>%s" % (tappable_row(body) if row else body)
+        age = item_age(item)
+        if age:
+            line += '<div class="meta">%s</div>' % esc(age)
+        return line + "</li>"
+
+    def item_order(item):
+        """Items keep the order they arrive in (the data arrives newest
+        first); ones with a missing or unreadable time sit last in the
+        group. The sort is stable, so it never reorders the readable ones."""
+        return 0 if parse_time(item.get("at")) else 1
+
+    # Items grouped by the agent that finished them, matched the way the
+    # waiting notes match their writers: strip, one space between words,
+    # NFC and casefold. The heading shows the first spelling as written.
+    # Groups keep the order their agents first appear in the data (the
+    # data arrives newest first, so that is newest group first), and the
+    # unnamed group goes last.
+    groups = {}          # key -> [first spelling or None, items]
+    for item in data.get("week", {}).get("done") or []:
+        if not isinstance(item, dict):
+            continue
+        agent = item.get("agent")
+        if isinstance(agent, str) and agent.strip():
+            shown_name = " ".join(unicodedata.normalize("NFC", agent.strip()).split())
+            key = shown_name.casefold()
+        else:
+            key, shown_name = None, None
+        groups.setdefault(key, [shown_name, []])[1].append(item)
+
+    n = sum(len(entry[1]) for entry in groups.values())
+    # the count is the items that can be shown, never the raw list length
+    bits = []
+    # Sources that didn't answer: when finished things are listed, the line
+    # says they may be missing rather than "Couldn't check this week".
+    quiet = quiet_line(week_unchecked(data.get("week")), partial=True)
+    if quiet:
+        bits.append(quiet)
+    bits.append('<details><summary>%d thing%s finished</summary>'
+                % (n, "" if n == 1 else "s"))
+    for key, entry in sorted(groups.items(), key=lambda kv: (1 if kv[0] is None else 0,)):
+        heading = esc(entry[0]) if entry[0] else "(no agent)"
+        items = sorted(entry[1], key=item_order)
+        shown, rest = items[:5], items[5:]
+        bits.append("<h3>%s</h3><ul>%s</ul>"
+                    % (heading, "".join(item_line(i) for i in shown)))
+        if rest:   # a busy agent doesn't take over the page
+            bits.append("<details><summary>and %d more</summary><ul>%s</ul></details>"
+                        % (len(rest), "".join(item_line(i) for i in rest)))
+    bits.append("</details>")
     return bits
 
 
@@ -564,6 +731,8 @@ def page_html(data, states):
         % (wstate, "".join(render_waiting(data, wstate))),
         '<section id="digest" data-state="%s"><h2>Latest digest</h2>%s</section>'
         % (dstate, "".join(render_digest(data, dstate))),
+        '<section id="week" data-state="%s"><h2>This week</h2>%s</section>'
+        % (week_state(data), "".join(render_week(data, week_state(data)))),
     ]
     chat = data.get("chat")
     if chat_allowed(data) and safe_link(chat):

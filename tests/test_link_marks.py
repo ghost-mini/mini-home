@@ -240,6 +240,42 @@ class LinkMarks(unittest.TestCase):
         _, _, page = run(data)
         self.assertEqual(self.mark_after(page, CHAT + "/c/m1"), "approval")
 
+    def test_uppercase_scheme_chat_link_is_recognised(self):
+        # A scheme written in capitals is still the chat app (the glossary
+        # compares schemes case-insensitively), so the link stays tappable
+        # and marked chat.
+        data = base()
+        data["digest"]["needs"][0]["link"] = "HTTPS://chat.example.com/c/m5"
+        _, _, page = run(data)
+        self.assertEqual(self.mark_after(page, "HTTPS://chat.example.com/c/m5"), "chat")
+
+    def test_uppercase_scheme_approval_link_is_recognised(self):
+        data = base(approval="HTTPS://chat.example.com")
+        data["digest"]["needs"][0]["link"] = "HTTPS://chat.example.com/x"
+        _, _, page = run(data)
+        self.assertEqual(self.mark_after(page, "HTTPS://chat.example.com/x"), "approval")
+
+    def test_uppercase_scheme_chat_field_hides_chat_links_consistently(self):
+        # With an uppercase-scheme chat address and the chat app not allowed,
+        # a week item at the chat address is plain text, like the footer.
+        data = base(chat="HTTPS://chat.example.com")
+        for part in data["parts"]:
+            if part["name"] == "Local models":
+                part["ok"] = False
+        data["week"] = {"done": [{"agent": "Scout", "text": "Fix it",
+                                  "link": "https://chat.example.com/c/1"}],
+                        "unchecked": []}
+        _, _, page = run(data)
+        hrefs = [href for href, _, _ in page.links()]
+        self.assertNotIn("https://chat.example.com/c/1", hrefs)
+
+    def test_uppercase_scheme_chat_field_shows_footer_when_all_fine(self):
+        # An uppercase-scheme chat address is a safe link: the footer shows.
+        data = base(chat="HTTPS://chat.example.com")
+        _, _, page = run(data)
+        hrefs = [href for href, _, _ in page.links()]
+        self.assertIn("HTTPS://chat.example.com", hrefs)
+
     def test_broken_port_is_not_the_default_port(self):
         # A typo'd port is not the same place as the chat app, so no chat mark.
         data = base()
